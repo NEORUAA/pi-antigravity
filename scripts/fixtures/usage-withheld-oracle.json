@@ -1,0 +1,156 @@
+{
+  "commit": "27f573ec5b898473cf731e0c2bc1425532d5a0f0",
+  "sources": {
+    "internal/provider/plugin_usage.go": "c1d8690787a158b59b9e61a0928311dfcce962345d126de82c2610233a8ebc26",
+    "internal/provider/agy_move.go": "0f3f683ce4e717469028083bd29b346d8aa62c5ffb76004f903d84393a270417"
+  },
+  "declaration": "var usageWithheld = map[string]bool{agyCLIID: true, \"agy-tui\": true, \"antigravity\": true}",
+  "agyCLIID": "agyCLIID      = \"agy-cli\"",
+  "error": "const errUsageWithheld = \"magpie doesn't read this provider's usage\"",
+  "adapter": "movingNow stubbed false; pluginLoginList returns one fixture login so askable IDs are observable. Types renamed only to compile standalone.",
+  "vectors": [
+    {
+      "input": {
+        "id": "antigravity",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": false,
+        "error": "magpie doesn't read this provider's usage",
+        "id": "antigravity",
+        "withheld": true
+      }
+    },
+    {
+      "input": {
+        "id": "agy-cli",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": false,
+        "error": "magpie doesn't read this provider's usage",
+        "id": "agy-cli",
+        "withheld": true
+      }
+    },
+    {
+      "input": {
+        "id": "agy-tui",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": false,
+        "error": "magpie doesn't read this provider's usage",
+        "id": "agy-tui",
+        "withheld": true
+      }
+    },
+    {
+      "input": {
+        "id": "pi-antigravity",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": true,
+        "error": "",
+        "id": "pi-antigravity",
+        "withheld": false
+      }
+    },
+    {
+      "input": {
+        "id": "antigravity-plugin",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": true,
+        "error": "",
+        "id": "antigravity-plugin",
+        "withheld": false
+      }
+    },
+    {
+      "input": {
+        "id": "Antigravity",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": true,
+        "error": "",
+        "id": "Antigravity",
+        "withheld": false
+      }
+    },
+    {
+      "input": {
+        "id": "pi-antigravity-plugin",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": true,
+        "error": "",
+        "id": "pi-antigravity-plugin",
+        "withheld": false
+      }
+    },
+    {
+      "input": {
+        "id": "fakeco",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": true,
+        "error": "",
+        "id": "fakeco",
+        "withheld": false
+      }
+    },
+    {
+      "input": {
+        "id": "",
+        "Usage": true,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": true,
+        "error": "",
+        "id": "",
+        "withheld": false
+      }
+    },
+    {
+      "input": {
+        "id": "pi-antigravity",
+        "Usage": false,
+        "SignedIn": true
+      },
+      "expected": {
+        "asked": false,
+        "error": "",
+        "id": "pi-antigravity",
+        "withheld": false
+      }
+    },
+    {
+      "input": {
+        "id": "pi-antigravity",
+        "Usage": true,
+        "SignedIn": false
+      },
+      "expected": {
+        "asked": false,
+        "error": "",
+        "id": "pi-antigravity",
+        "withheld": false
+      }
+    }
+  ]
+}

@@ -50,7 +50,11 @@ import { cleanText } from "./utils/text.js";
 import { isCreditsEnabled } from "./utils/credits.js";
 import { isRecord } from "./utils/util.js";
 import type { AntigravityOAuthCredentials, GeminiRequestBody } from "./types/types.js";
-const ID = "antigravity";
+/** Magpie/OpenCode provider id. Magpie 02da62582e withholds usage for the
+ * exact ids antigravity, agy-cli and agy-tui only (map lookup, not a prefix).
+ * This id names the plugin in Magpie, not the Google/Antigravity request identity. */
+export const MAGPIE_PROVIDER_ID = "pi-antigravity";
+const ID = MAGPIE_PROVIDER_ID;
 type ModelFamily = (typeof CODEX_CATALOG)[number];
 const modelFamilies = new Map(
   CODEX_CATALOG.filter((model) => !model.wire).map((model) => [model.id, model]),

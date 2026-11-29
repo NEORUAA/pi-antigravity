@@ -1,3 +1,22 @@
+## 0.16.3 (local candidate, not published)
+
+- Change the Magpie/OpenCode provider id from `antigravity` to `pi-antigravity`
+  so current Magpie daily will query `auth.usage` again. Magpie 02da62582e
+  withholds usage for the exact ids `antigravity`, `agy-cli`, and `agy-tui`
+  only (map lookup, not a prefix or PluginID listing remap). After this
+  update, re-add accounts under the new id. Existing `antigravity` /
+  `antigravity#…` keys are not migrated, and this package does not rewrite
+  other people's account stores. Display name, Pi `/login antigravity`, and
+  Google request-line identity (UA, OAuth, endpoints, model ids) stay
+  unchanged.
+- Rechecked pinned codex2api `d8e1981f` against current HEAD `e2fa4a03`
+  (80 commits ahead, as of 2026-11-29 04:00 JST). `auth/antigravity_client.go`
+  and `auth/antigravity_types.go` are identical. There is no new Antigravity
+  Desktop UA, client-hints, OAuth client, or protocol identity to align.
+  Post-pin Antigravity file changes are gateway quota failover and usage
+  metadata mapping only and were not ported. Node/Undici still cannot
+  isomorphic Go TLS/HTTP2. This is not a ban-risk or zero-ban claim.
+
 ## 0.16.2 (local candidate, not published)
 
 - Match Argon quota coverage to c2a's snapshot-aware Gemini fallback; keep real

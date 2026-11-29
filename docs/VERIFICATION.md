@@ -327,3 +327,31 @@ remain passing. Default static/security/format checks remain passing. The only
 full-run failure remains untouched `scenarioLongFence`; this is not an all-green
 or user-live-Google verification claim. This follow-up is again awaiting
 independent review; nothing has been pushed or published.
+
+## 0.16.3 local candidate (not pushed; awaiting independent review)
+
+Provider-id and c2a Desktop-identity check. Offline only; no live Google,
+no personal credentials, no host patches.
+
+- New Magpie/OpenCode provider id `pi-antigravity` (exported as
+  `MAGPIE_PROVIDER_ID`). Display name, Pi `PROVIDER_ID` / `/login antigravity`,
+  and Google request-line identity are unchanged.
+- Unmodified latest Magpie host/UI fixtures at
+  `scripts/fixtures/magpie-host-latest/` from commit
+  `27f573ec5b898473cf731e0c2bc1425532d5a0f0`, with provenance SHAs. A
+  source-extracted Go `usageWithheld` / `pluginUsageLogins` oracle
+  (`scripts/fixtures/usage-withheld-oracle.json`) confirms exact-id withhold
+  of `antigravity`, `agy-cli`, and `agy-tui`, and that `pi-antigravity` is
+  asked when Usage and SignedIn are set. `scripts/test-magpie-provider-id.ts`
+  drives the real latest `host.js` so the new id invokes plugin usage and the
+  extracted compact card renders windows; the withheld old id yields an empty
+  `login/usage` map and "No allowance reported". Coverage includes a second
+  account, a pool-capable summary, an explicit usage error, and Unknown.
+  Existing auth keys are not rewritten.
+- Existing quota/pool/bucket, health, SSE, cancel, fsync, and conversion
+  regressions remain in the default offline runner. The known baseline
+  `scenarioLongFence` (`scripts/test-web-fetch.ts:502` /
+  `src/features/read-url-content.ts:120`) is intentionally unchanged.
+- Rechecked codex2api HEAD `e2fa4a03` against pin `d8e1981f`: no Desktop /
+  client-identity update in `auth/antigravity_client.go` or
+  `auth/antigravity_types.go`. No UA/fingerprint change was made.
