@@ -16,7 +16,7 @@ writeFileSync(
   JSON.stringify(
     Object.fromEntries(
       ["A", "B", "C"].map((t) => [
-        t === "A" ? "antigravity" : "antigravity#" + t,
+        t === "A" ? "pi-antigravity" : "pi-antigravity#" + t,
         {
           type: "oauth",
           access: "fixture-" + t,
@@ -46,7 +46,7 @@ function start(layout) {
   writeFileSync(
     authPath,
     JSON.stringify({
-      antigravity: {
+      "pi-antigravity": {
         type: "oauth",
         access: "fixture-A",
         refresh: "fixture-A-refresh",
@@ -216,7 +216,7 @@ for (const fixture of source.cases) {
   const host = start(fixture.groups);
   try {
     await host.init();
-    const result = await host.call("check", { provider: "antigravity" });
+    const result = await host.call("check", { provider: "pi-antigravity" });
     const buckets = fixture.groups.flatMap((g) => g.buckets);
     const summaries = result.usage.windows.slice(0, buckets.length);
     const compact = render.familyWindows(result.usage.windows);

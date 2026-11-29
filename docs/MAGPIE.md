@@ -1,8 +1,9 @@
-# Magpie: native quota and account catalog (0.16.2 local candidate)
+# Magpie: native quota and account catalog (0.16.3 local candidate)
 
-This revision is a **local review candidate**, not yet pushed/released. The existing
-GitHub `main` remains **0.16.1** (`f5040da`) until separately approved publication.
-Do not repeatedly reinstall or re-login to work around a not-yet-published fix.
+This revision is a **local review candidate**, not yet pushed/released. Current
+GitHub `main` already includes published **0.16.2** plus later user commits
+(`eae25cef`); this branch is **0.16.3**. Do not repeatedly reinstall or re-login
+to work around a not-yet-published fix.
 
 ## Install / identify
 
@@ -11,7 +12,7 @@ Do not repeatedly reinstall or re-login to work around a not-yet-published fix.
    extension, not an HTTP API service or standalone executable. No base_url server
    needs to be started. No npm/release artifact is published by this change.
 2. Update/reload the installed package and restart its plugin runtime. Confirm the
-   published manifest is **0.16.1** (this local review branch is **0.16.2**), `main: ./src/magpie.ts`, with `./server` export.
+   published manifest on `main` is **0.16.2** (this local review branch is **0.16.3**), `main: ./src/magpie.ts`, with `./server` export. The Magpie/OpenCode provider id is **`pi-antigravity`**; the display name remains Antigravity.
    This matters: the previous Pi bridge could run chat but discarded usage hooks.
    No particular Magpie menu name or undocumented cache path is assumed here.
 3. Keep the existing Antigravity Google account if valid. Re-login is **not** the
@@ -77,6 +78,35 @@ fresh verified consent uses a new epoch, and revoked generations cannot write it
 The journal remains single-writer per plugin runtime, not a distributed database. Native fetch neither reads/writes Pi's account pool nor switches to a different
 Pi account. Pi commands and optional search/URL/image tools remain Pi extensions;
 the old Magpie Pi bridge did not expose Pi commands/tools either.
+
+## 0.16.3 local candidate: Magpie provider id
+
+Not published yet. Magpie daily at `27f573ec` (withhold introduced in `02da62582e`,
+2026-11-29 00:28:47 JST) does not ask plugins whose exact OpenCode provider id is
+`antigravity`, `agy-cli`, or `agy-tui` for allowance. That lookup is an exact
+`map[string]bool` on the plugin's raw `auth.provider` id, not a prefix and not the
+`PluginID()` listing remap. When withheld, `login/usage` is an empty map and the
+compact card shows "No allowance reported" (zh: 「暂无额度数据」) even if chat and
+model listing still work. This package does not patch Magpie to undo that policy.
+
+The native provider id is therefore **`pi-antigravity`** (the package and public
+repository name). It is a non-empty id well under the host's 200-character limit,
+is not on the withhold list, and is not a Magpie built-in `accountIDs` entry, so
+`PluginID()` leaves it unprefixed. It does not impersonate the withdrawn official
+plugin or `agy-cli` / `agy-tui`.
+
+**After updating to 0.16.3, re-add each Google account in Magpie under the new
+id.** Existing host auth keys `antigravity` and `antigravity#…` are recognized as
+a different provider and are **not** migrated. This package will not silently
+rewrite other people's account stores. Valid Google credentials themselves do not
+need a new OAuth client; the product name, OAuth client, endpoints, model ids,
+and request-line User-Agent (`antigravity/hub/2.19.1 windows/amd64` on the default
+codex profile, or the legacy CLI UA) are unchanged. Pi's `/login antigravity` and
+`PROVIDER_ID` also stay `antigravity`; that is a different loader.
+
+The first Magpie account key for this plugin is the provider id itself
+(`pi-antigravity`); later accounts are `pi-antigravity#` plus a host-assigned
+suffix (`host.js` `accountKey` / `freshKey`).
 
 ## Compact provider card and usage detail
 

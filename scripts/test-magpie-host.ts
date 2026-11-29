@@ -23,7 +23,7 @@ assert.equal(loaded.errors.length,0,JSON.stringify(loaded.errors));assert(loaded
 console.log("PASS real Pi package discovery and extension loader: four conventional entries");
 const authPath=join(temp,"plugin-auth.json");
 const seed=(t:string)=>({type:"oauth",access:"fixture-"+t,refresh:"fixture-"+t+"-refresh",expires:Date.now()+3600000});
-writeFileSync(authPath,JSON.stringify(Object.fromEntries(["A","B","U","E","F","T","R","D","I","X","Y","N","Z"].map((t,i)=>[i===0?"antigravity":"antigravity#"+t,{...seed(t),...(t==="R"?{expires:1}: {}),...(t==="I"?{subject:"forged-subject",quota:normalizeQuotaModels({models:{"gemini-3.7-flash-tiered":{quotaInfo:{remainingFraction:1}}}},Date.now())}:{})}]))));
+writeFileSync(authPath,JSON.stringify(Object.fromEntries(["A","B","U","E","F","T","R","D","I","X","Y","N","Z"].map((t,i)=>[i===0?"pi-antigravity":"pi-antigravity#"+t,{...seed(t),...(t==="R"?{expires:1}: {}),...(t==="I"?{subject:"forged-subject",quota:normalizeQuotaModels({models:{"gemini-3.7-flash-tiered":{quotaInfo:{remainingFraction:1}}}},Date.now())}:{})}]))));
 const calls=join(temp,"calls.jsonl");
 const syntheticEnv={...process.env};
 for(const key of Object.keys(syntheticEnv))if(/^(ANTIGRAVITY|NOAGY)_(CLIENT_ID|CLIENT_SECRET|OAUTH_CLIENTS|OAUTH_CLIENT_KEY|ACCESS_TOKEN|REFRESH_TOKEN|API_KEY)$/.test(key))delete syntheticEnv[key];
@@ -41,29 +41,29 @@ function start(){
 let host=start();
 try {
  await host.init();
- const a=await host.call("check",{provider:"antigravity"});
+ const a=await host.call("check",{provider:"pi-antigravity"});
  assert.deepEqual(a.models,["gemini-3.7-flash","claude-sonnet-4-6"]);
  assert.equal(a.usage.windows[0].used,0);assert.equal(a.usage.balance,"12 AI credits");
  assert.deepEqual(a.usage.windows[0].models, ["gemini-3.7-flash"]);
  console.log("PASS actual Magpie native loader -> account model refresh -> auth.usage dispatcher");
- const b=await host.call("check",{provider:"antigravity",account:"antigravity#B"});
+ const b=await host.call("check",{provider:"pi-antigravity",account:"pi-antigravity#B"});
  assert.deepEqual(b.models,["claude-sonnet-4-6"]);assert.equal(b.usage.windows[0].used,100);
  console.log("PASS account isolation: separate model sets and zero-remaining quota");
- const u=await host.call("usage",{provider:"antigravity",account:"antigravity#U"});
+ const u=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#U"});
  assert.equal(u.windows.length,2,"one exact backing pool plus its model detail; no inferred family window");assert.equal(u.windows.filter(w=>w.pool&&!w.family).length,1);assert.equal(u.windows.filter(w=>w.family).length,1);assert.equal(u.windows[0].used,null);assert.equal(u.windows[0].display,"Unknown");
- const e=await host.call("usage",{provider:"antigravity",account:"antigravity#E"});
+ const e=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#E"});
  assert.equal(e.windows.length,0); // An observed credit balance is not a fabricated quota.
- const invalid=await host.call("usage",{provider:"antigravity",account:"antigravity#I"});assert(invalid.error);assert.equal(invalid.windows.length,0);
- const f=await host.call("usage",{provider:"antigravity",account:"antigravity#F"});assert.match(f.error,/denied/i);assert.equal(f.windows.length,0);
- const t=await host.call("usage",{provider:"antigravity",account:"antigravity#T"});assert(t.error);assert.equal(t.windows.length,0);
+ const invalid=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#I"});assert(invalid.error);assert.equal(invalid.windows.length,0);
+ const f=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#F"});assert.match(f.error,/denied/i);assert.equal(f.windows.length,0);
+ const t=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#T"});assert(t.error);assert.equal(t.windows.length,0);
  writeFileSync(join(temp,"recover-T"),"synthetic recovery enabled");
- const recovered=await host.call("usage",{provider:"antigravity",account:"antigravity#T"});assert(!recovered.error,JSON.stringify(recovered));assert.equal(recovered.windows[0].used,0);
+ const recovered=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#T"});assert(!recovered.error,JSON.stringify(recovered));assert.equal(recovered.windows[0].used,0);
  console.log("PASS unknown/missing/forbidden/transient quota never becomes 100% remaining; pending verification recovers without re-login");
- const persisted=JSON.parse(readFileSync(authPath,"utf8"));assert.equal(persisted.antigravity.subject,"subject:A");assert.equal(persisted["antigravity#B"].subject,"subject:B");
+ const persisted=JSON.parse(readFileSync(authPath,"utf8"));assert.equal(persisted["pi-antigravity"].subject,"subject:A");assert.equal(persisted["pi-antigravity#B"].subject,"subject:B");
  await host.close();host=start();await host.init();
- const restarted=await host.call("usage",{provider:"antigravity"});assert.equal(restarted.windows[0].used,0);
+ const restarted=await host.call("usage",{provider:"pi-antigravity"});assert.equal(restarted.windows[0].used,0);
  console.log("PASS host restart recovers the same scoped verified quota and account identity");
- const fetchRequest=(text:string,extra={})=>({provider:"antigravity",model:"gemini-3.7-flash-low",npm:"@ai-sdk/google",url:"https://antigravity.invalid/v1beta/models/gemini-3.7-flash-low:streamGenerateContent",method:"POST",body:Buffer.from(JSON.stringify({contents:[{role:"user",parts:[{text}]}],...extra})).toString("base64")});
+ const fetchRequest=(text:string,extra={})=>({provider:"pi-antigravity",model:"gemini-3.7-flash-low",npm:"@ai-sdk/google",url:"https://antigravity.invalid/v1beta/models/gemini-3.7-flash-low:streamGenerateContent",method:"POST",body:Buffer.from(JSON.stringify({contents:[{role:"user",parts:[{text}]}],...extra})).toString("base64")});
  const textOf=(r:any)=>r.events.filter((e:any)=>e.event==="chunk").map((e:any)=>Buffer.from(e.data,"base64").toString()).join("");
  const effortRequest = (model: string, effort?: string, account?: string, extra = {}, operation = "generateContent") => ({
   ...fetchRequest("fixture-effort", extra),
@@ -87,7 +87,7 @@ try {
  }
  for (const [effort, level] of [[undefined, "low"], ["xhigh", "xhigh"]] as const) {
   const operation = effort ? "streamGenerateContent" : "generateContent";
-  const response = await host.call("fetch", effortRequest("gemini-4-neon", effort, "antigravity#N", {}, operation));
+  const response = await host.call("fetch", effortRequest("gemini-4-neon", effort, "pi-antigravity#N", {}, operation));
   assert.equal(response.events[0].status, 200);
   assert.equal(response.events[0].headers["x-magpie-sent-model"], `gemini-4-neon-${level}`);
   const trace = generationCalls().at(-1);
@@ -95,7 +95,7 @@ try {
   assert.equal(trace.model, `gemini-4-neon-${level}`);
   assert.equal(trace.request.generationConfig.thinkingConfig.thinkingLevel, level.toUpperCase());
  }
- const directNeon = await host.call("fetch", effortRequest("gemini-4-neon", undefined, "antigravity#N", {
+ const directNeon = await host.call("fetch", effortRequest("gemini-4-neon", undefined, "pi-antigravity#N", {
   generation_config: {thinking_config: {thinking_level: "XHIGH", include_thoughts: true}},
  }));
  assert.equal(directNeon.events[0].status, 200);
@@ -103,7 +103,7 @@ try {
  assert.equal(directTrace.model, "gemini-4-neon-xhigh");
  assert.deepEqual(directTrace.request.generationConfig.thinkingConfig, {thinkingLevel: "XHIGH", includeThoughts: true});
  assert.equal(directTrace.request.generation_config?.thinking_config, undefined);
- const groupedClaude = await host.call("fetch", effortRequest("claude-opus-5-5", "low", "antigravity#N", {
+ const groupedClaude = await host.call("fetch", effortRequest("claude-opus-5-5", "low", "pi-antigravity#N", {
   generationConfig: {temperature: 0.5, thinkingConfig: {thinkingBudget: 1024}},
  }));
  assert.equal(groupedClaude.events[0].status, 200);
@@ -111,11 +111,11 @@ try {
  const claudeTrace = generationCalls().at(-1);
  assert.equal(claudeTrace.model, "claude-opus-5-5-low");
  assert.deepEqual(claudeTrace.request.generationConfig, {temperature: 0.5});
- const pinnedNeon = await host.call("fetch", effortRequest("gemini-4-neon-low", "xhigh", "antigravity#N"));
+ const pinnedNeon = await host.call("fetch", effortRequest("gemini-4-neon-low", "xhigh", "pi-antigravity#N"));
  assert.equal(pinnedNeon.events[0].status, 200);
  assert.equal(generationCalls().at(-1).model, "gemini-4-neon-low");
  const beforeUnavailable = generationCalls().length;
- const unavailable = await host.call("fetch", effortRequest("gemini-4-neon", "high", "antigravity#N"));
+ const unavailable = await host.call("fetch", effortRequest("gemini-4-neon", "high", "pi-antigravity#N"));
  assert.equal(unavailable.events[0].status, 400);
  const refusal = JSON.parse(textOf(unavailable)).error;
  assert.equal(refusal.param, "reasoning_effort");
@@ -137,14 +137,14 @@ try {
  const structured=await host.call("fetch",schemaRequest("fixture-json-mode"));assert(!structured.error);const frames=textOf(structured).split("\n").filter(line=>line.startsWith("data: ")).map(line=>JSON.parse(line.slice(6)));assert.equal(frames[0].candidates[0].content.parts.at(-1).text,'{"10":1.00,"2":1e3}');assert(!frames[0].candidates[0].content.parts.some(p=>p.text==="not JSON"));assert.equal(frames[1].candidates[0].finishReason,"STOP");
  const own=await host.call("fetch",schemaRequest("fixture-json-mode",[{functionDeclarations:[{name:"json_mode",parameters:{type:"object"}}]}]));assert.match(textOf(own),/functionCall/);assert.match(textOf(own),/"finishReason":"OTHER"/);
  const refused=await host.call("fetch",schemaRequest("fixture-json-reject"));assert.equal(refused.events[0].status,400);assert.equal(JSON.parse(textOf(refused)).error.code,"antigravity_feature_unsupported");assert.match(textOf(refused),/json_schema structured output/);
- const denied=await host.call("fetch",{...fetchRequest("fixture"),account:"antigravity#B"});assert.equal(denied.events[0].status,404);
+ const denied=await host.call("fetch",{...fetchRequest("fixture"),account:"pi-antigravity#B"});assert.equal(denied.events[0].status,404);
  const beforeSummary = generationCalls().length;
- const summaryHold = await host.call("fetch", effortRequest("claude-sonnet-4-6", undefined, "antigravity#B"));
+ const summaryHold = await host.call("fetch", effortRequest("claude-sonnet-4-6", undefined, "pi-antigravity#B"));
  assert.equal(summaryHold.events[0].status, 429);
  assert.match(JSON.parse(textOf(summaryHold)).error.message, /Individual quota reached/);
  assert.equal(generationCalls().length, beforeSummary);
  const errorSummary = ({code, status, message}) => ({code, status, message});
- const before=await host.call("fetch",{...fetchRequest("fixture-before-error"),account:"antigravity#X"});
+ const before=await host.call("fetch",{...fetchRequest("fixture-before-error"),account:"pi-antigravity#X"});
  assert.equal(before.events[0].status,429);
  const quotaError = JSON.parse(textOf(before)).error;
  assert.equal(quotaError.code, 429);
@@ -156,7 +156,7 @@ try {
  const retryAfter = (result) => Number(result.events[0].headers["retry-after"]);
  const freshRetry = retryAfter(before);
  assert(freshRetry > 0 && freshRetry <= 120);
- const after=await host.call("fetch",{...fetchRequest("fixture-after-error"),account:"antigravity#Y"});
+ const after=await host.call("fetch",{...fetchRequest("fixture-after-error"),account:"pi-antigravity#Y"});
  assert.equal(after.events[0].status, 200);
  assert.equal(after.error, undefined);
  const streamed = textOf(after).split("\n").filter(line => line.startsWith("data: "))
@@ -165,14 +165,14 @@ try {
  assert.deepEqual(errorSummary(streamed.at(-1).error), errorSummary(quotaError));
  assert.doesNotMatch(textOf(after), /fixture-secret-1234/);
  const beforeHeld = generationCalls().length;
- const held=await host.call("fetch",{...fetchRequest("fixture"),account:"antigravity#X"});
+ const held=await host.call("fetch",{...fetchRequest("fixture"),account:"pi-antigravity#X"});
  assert.equal(held.events[0].status,429,"HTTP200 quota failure persists in the host-owned account");
  assert.deepEqual(errorSummary(JSON.parse(textOf(held)).error), {...errorSummary(quotaError), message: quotaMessage});
  const heldRetry = retryAfter(held);
  assert(heldRetry > 0 && heldRetry <= freshRetry);
  assert.equal(generationCalls().length, beforeHeld);
 
- const validationRequest = {...fetchRequest("fixture-validation-required"), account: "antigravity#Z",
+ const validationRequest = {...fetchRequest("fixture-validation-required"), account: "pi-antigravity#Z",
   url: "https://antigravity.invalid/v1beta/models/gemini-3.7-flash-low:generateContent"};
  const validation = await host.call("fetch", validationRequest);
  assert.equal(validation.events[0].status, 403);
@@ -183,7 +183,7 @@ try {
  assert(validationError.details.some(detail => detail.reason === "VALIDATION_REQUIRED"));
  assert.doesNotMatch(textOf(validation), /fixture-verification-url/);
  const sentTos = await host.call("fetch", {
-  ...effortRequest("gemini-4-neon", "low", "antigravity#N"),
+  ...effortRequest("gemini-4-neon", "low", "pi-antigravity#N"),
   body: fetchRequest("fixture-tos-violation").body,
  });
  assert.equal(sentTos.events[0].status, 403);
@@ -193,25 +193,25 @@ try {
  const blocked = await host.call("fetch", validationRequest);
  assert.equal(blocked.events[0].status, 403);
  assert.deepEqual(errorSummary(JSON.parse(textOf(blocked)).error), errorSummary(validationError));
- const tosHold = await host.call("fetch", effortRequest("gemini-4-neon", "low", "antigravity#N"));
+ const tosHold = await host.call("fetch", effortRequest("gemini-4-neon", "low", "pi-antigravity#N"));
  assert.equal(tosHold.events[0].status, 403);
  assert.deepEqual(errorSummary(JSON.parse(textOf(tosHold)).error), errorSummary(tosError));
- const otherWireHold = await host.call("fetch", effortRequest("gemini-4-neon", "xhigh", "antigravity#N"));
+ const otherWireHold = await host.call("fetch", effortRequest("gemini-4-neon", "xhigh", "pi-antigravity#N"));
  assert.equal(otherWireHold.events[0].status, 403);
  assert.match(JSON.parse(textOf(otherWireHold)).error.message, /Terms of Service/);
  assert.doesNotMatch(textOf(otherWireHold), /Please submit an appeal/);
- const forbiddenCatalog = await host.call("fetch", effortRequest("gemini-3.7-flash", undefined, "antigravity#F"));
+ const forbiddenCatalog = await host.call("fetch", effortRequest("gemini-3.7-flash", undefined, "pi-antigravity#F"));
  assert.equal(forbiddenCatalog.events[0].status, 403);
  assert.match(JSON.parse(textOf(forbiddenCatalog)).error.message, /denied access.*quota catalog/);
  assert.equal(generationCalls().length, beforeBlocked);
 
  const hostHealth=JSON.parse(readFileSync(join(home,"pi/antigravity-checkpoints.json"),"utf8"));const protections=Object.values(hostHealth.families)as any[];assert(protections.filter(r=>r.consumerHealth?.lastFailure?.kind==="quota").length>=2);assert(protections.some(r=>r.consumerHealth?.lastFailure?.status===429));
- await host.call("usage",{provider:"antigravity",account:"antigravity#X"});
+ await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#X"});
  const upstreamText = /fixture-secret-1234|fixture-verification-url|Gemini model quota exhausted for this subscription|Verify your Google account before continuing|Please submit an appeal/;
  assert.doesNotMatch(readFileSync(join(home, "pi/antigravity-checkpoints.json"), "utf8"), upstreamText);
  assert.doesNotMatch(readFileSync(authPath, "utf8"), upstreamText);
  await host.close();host=start();await host.init();
- const durable=await host.call("fetch",{...fetchRequest("fixture"),account:"antigravity#X"});assert.equal(durable.events[0].status,429,"usage refresh/restart must retain the failure fence");
+ const durable=await host.call("fetch",{...fetchRequest("fixture"),account:"pi-antigravity#X"});assert.equal(durable.events[0].status,429,"usage refresh/restart must retain the failure fence");
  const durableError = JSON.parse(textOf(durable)).error;
  assert.equal(durableError.code, 429);
  assert.equal(durableError.status, "RESOURCE_EXHAUSTED");
@@ -223,7 +223,7 @@ try {
  assert.equal(durableValidation.code, 403);
  assert.equal(durableValidation.status, "PERMISSION_DENIED");
  assert.match(durableValidation.message, /verif|validat/i);
- const durableTos = await host.call("fetch", effortRequest("gemini-4-neon", "xhigh", "antigravity#N"));
+ const durableTos = await host.call("fetch", effortRequest("gemini-4-neon", "xhigh", "pi-antigravity#N"));
  assert.equal(durableTos.events[0].status, 403);
  assert.match(JSON.parse(textOf(durableTos)).error.message, /Terms of Service/);
  assert.equal(generationCalls().length, beforeBlocked);
@@ -233,19 +233,19 @@ try {
  const requests=readFileSync(calls,"utf8").trim().split("\n").map(x=>JSON.parse(x));assert(requests.some(x=>x.method==="fixture-aborted"));
  assert.equal(requests.filter(x=>x.method==="streamGenerateContent").length,10,"ten distinct SSE scenarios must each dispatch exactly once (no replay)");
  console.log("PASS real Magpie Gemini transport: stream/nonstream, tool restoration, account rejection, structured errors without replay and abort");
- const r=await host.call("check",{provider:"antigravity",account:"antigravity#R"});assert(r.models.length>0);assert.equal(JSON.parse(readFileSync(authPath,"utf8"))["antigravity#R"].subject,"subject:R");
- assert.match(JSON.parse(readFileSync(authPath,"utf8"))["antigravity#R"].refresh,/rotated/);
+ const r=await host.call("check",{provider:"pi-antigravity",account:"pi-antigravity#R"});assert(r.models.length>0);assert.equal(JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity#R"].subject,"subject:R");
+ assert.match(JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity#R"].refresh,/rotated/);
  console.log("PASS real host expired-token refresh retains verified account and rotated credential");
- const login=await host.call("authorize",{provider:"antigravity",method:1,account:"antigravity"});assert(login.ok);assert.equal(login.method,"code");
+ const login=await host.call("authorize",{provider:"pi-antigravity",method:1,account:"pi-antigravity"});assert(login.ok);assert.equal(login.method,"code");
  const loginUrl=new URL(login.url);const callback=new URL(loginUrl.searchParams.get("redirect_uri")!);callback.searchParams.set("code","fixture-A-code");callback.searchParams.set("state",loginUrl.searchParams.get("state")!);
  const signed=await host.call("callback",{session:login.session,code:callback.toString()});assert(signed.ok,JSON.stringify(signed));
- const relogin=await host.call("check",{provider:"antigravity"});assert.deepEqual(relogin.models,a.models);assert.equal(relogin.usage.windows[0].used,0);
- const automatic=await host.call("authorize",{provider:"antigravity",method:0,account:"antigravity"});assert.equal(automatic.method,"auto");const au=new URL(automatic.url);const loopback=new URL(au.searchParams.get("redirect_uri")!);assert.equal(loopback.hostname,"127.0.0.1");loopback.searchParams.set("code","fixture-A-code");loopback.searchParams.set("state",au.searchParams.get("state")!);const autoResult=host.call("callback",{session:automatic.session});await new Promise<void>((resolve,reject)=>{get(loopback,res=>{assert.equal(res.statusCode,200);res.resume();res.once("end",resolve);}).once("error",reject);});assert((await autoResult).ok);
- const bad=await host.call("authorize",{provider:"antigravity",method:1,account:"antigravity"});const badUrl=new URL(bad.url);const badCallback=new URL(badUrl.searchParams.get("redirect_uri")!);badCallback.searchParams.set("code","fixture-A-code");badCallback.searchParams.set("state","wrong-state");await assert.rejects(host.call("callback",{session:bad.session,code:badCallback.toString()}));
- assert.equal(JSON.parse(readFileSync(authPath,"utf8")).antigravity.subject,"subject:A");
+ const relogin=await host.call("check",{provider:"pi-antigravity"});assert.deepEqual(relogin.models,a.models);assert.equal(relogin.usage.windows[0].used,0);
+ const automatic=await host.call("authorize",{provider:"pi-antigravity",method:0,account:"pi-antigravity"});assert.equal(automatic.method,"auto");const au=new URL(automatic.url);const loopback=new URL(au.searchParams.get("redirect_uri")!);assert.equal(loopback.hostname,"127.0.0.1");loopback.searchParams.set("code","fixture-A-code");loopback.searchParams.set("state",au.searchParams.get("state")!);const autoResult=host.call("callback",{session:automatic.session});await new Promise<void>((resolve,reject)=>{get(loopback,res=>{assert.equal(res.statusCode,200);res.resume();res.once("end",resolve);}).once("error",reject);});assert((await autoResult).ok);
+ const bad=await host.call("authorize",{provider:"pi-antigravity",method:1,account:"pi-antigravity"});const badUrl=new URL(bad.url);const badCallback=new URL(badUrl.searchParams.get("redirect_uri")!);badCallback.searchParams.set("code","fixture-A-code");badCallback.searchParams.set("state","wrong-state");await assert.rejects(host.call("callback",{session:bad.session,code:badCallback.toString()}));
+ assert.equal(JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity"].subject,"subject:A");
  console.log("PASS real host OAuth re-login -> model/usage refresh, failed state leaves prior verified account intact");
- const simultaneous=await Promise.all([host.call("usage",{provider:"antigravity"}),host.call("usage",{provider:"antigravity",account:"antigravity#B"})]);assert.equal(simultaneous[0].windows[0].used,0);assert.equal(simultaneous[1].windows[0].used,100);
- const removalRace=host.call("usage",{provider:"antigravity",account:"antigravity#D"});await new Promise(r=>setTimeout(r,50));await host.call("take",{provider:"antigravity",accounts:["antigravity#D"]});await removalRace;assert(!JSON.parse(readFileSync(authPath,"utf8"))["antigravity#D"]);
+ const simultaneous=await Promise.all([host.call("usage",{provider:"pi-antigravity"}),host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#B"})]);assert.equal(simultaneous[0].windows[0].used,0);assert.equal(simultaneous[1].windows[0].used,100);
+ const removalRace=host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#D"});await new Promise(r=>setTimeout(r,50));await host.call("take",{provider:"pi-antigravity",accounts:["pi-antigravity#D"]});await removalRace;assert(!JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity#D"]);
  console.log("PASS concurrent native usage isolation and deletion fence: in-flight synchronization cannot resurrect account");
 
  const [provider] = await host.call("providers", {});
@@ -258,7 +258,7 @@ try {
  assert.deepEqual(neonModels.map(({id, name, variants}) => ({id, name, variants})), [
   {id: "gemini-4-neon", name: "Gemini 4 Neon", variants: ["low", "xhigh"]},
  ]);
- const neonAccount = provider.accounts.find(({key}) => key === "antigravity#N");
+ const neonAccount = provider.accounts.find(({key}) => key === "pi-antigravity#N");
  assert.deepEqual(new Set(neonAccount?.models), new Set(["gemini-4-neon", "claude-opus-5-5"]));
  console.log("PASS native effort catalog advertises each model once with the account's observed variants");
  console.log("PASS 12 real-host/Pi-loader integration groups (offline, synthetic auth)");

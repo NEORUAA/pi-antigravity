@@ -6,7 +6,7 @@ import {createInterface} from "node:readline";
 const root=process.cwd();mkdirSync(resolve(".cache"),{recursive:true});const temp=mkdtempSync(resolve(".cache/native-health-"));const kind=process.argv.includes("--scenario")?process.argv.at(-1)!:process.env.NATIVE_RACE_KIND??"validation";
 mkdirSync(temp,{recursive:true});const home=join(temp,"home");mkdirSync(home,{recursive:true});
 const authPath=join(temp,"plugin-auth.json"),calls=join(temp,"calls.jsonl");
-writeFileSync(authPath,JSON.stringify(Object.fromEntries(["A","B","C"].map(t=>[t==="A"?"antigravity":"antigravity#"+t,{type:"oauth",access:"fixture-"+t,refresh:"fixture-"+t+"-refresh",expires:Date.now()+3600000}]))));
+writeFileSync(authPath,JSON.stringify(Object.fromEntries(["A","B","C"].map(t=>[t==="A"?"pi-antigravity":"pi-antigravity#"+t,{type:"oauth",access:"fixture-"+t,refresh:"fixture-"+t+"-refresh",expires:Date.now()+3600000}]))));
 const syntheticEnv={...Object.fromEntries(Object.entries(process.env).filter(([k])=>!k.startsWith("ANTIGRAVITY_")&&!k.startsWith("NOAGY_"))),NATIVE_RACE_KIND:kind,AUDIT_RACE:temp,ANTIGRAVITY_CLIENT_ID:"fixture-client.apps.googleusercontent.com",ANTIGRAVITY_CLIENT_SECRET:"fixture-public-client"};
 const bun=execFileSync("bun",["-p","process.execPath"],{encoding:"utf8"}).trim();
 function start(){
@@ -21,34 +21,34 @@ function start(){
 
 const wait=async(name:string)=>{for(let i=0;!existsSync(join(temp,name));i++){if(i>1000)throw Error("fixture wait timeout "+name);await new Promise(r=>setTimeout(r,5));}};
 const host=start();try{
- await host.init();await host.call("check",{provider:"antigravity"});
- const request={provider:"antigravity",model:"gemini-3.7-flash-low",npm:"@ai-sdk/google",url:"https://antigravity.invalid/v1beta/models/gemini-3.7-flash-low:streamGenerateContent",method:"POST",body:Buffer.from(JSON.stringify({contents:[{role:"user",parts:[{text:"audit-health-race"}]}]})).toString("base64")};
+ await host.init();await host.call("check",{provider:"pi-antigravity"});
+ const request={provider:"pi-antigravity",model:"gemini-3.7-flash-low",npm:"@ai-sdk/google",url:"https://antigravity.invalid/v1beta/models/gemini-3.7-flash-low:streamGenerateContent",method:"POST",body:Buffer.from(JSON.stringify({contents:[{role:"user",parts:[{text:"audit-health-race"}]}]})).toString("base64")};
  const flight=host.call("fetch",request);await wait("sse-started");
- const before=JSON.parse(readFileSync(authPath,"utf8")).antigravity;
- await host.call("import",{provider:"antigravity",key:"antigravity",auth:{...before,expires:1}});
- const renewal=host.call("keepSignedIn",{provider:"antigravity"});await wait("token-started");
+ const before=JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity"];
+ await host.call("import",{provider:"pi-antigravity",key:"pi-antigravity",auth:{...before,expires:1}});
+ const renewal=host.call("keepSignedIn",{provider:"pi-antigravity"});await wait("token-started");
  writeFileSync(join(temp,"sse-release"),"");const failed=await flight;
- const fenced=JSON.parse(readFileSync(authPath,"utf8")).antigravity;
+ const fenced=JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity"];
  let freshEpoch:string|undefined;
  if(kind==="delete"){
   const journalPath=join(home,"pi/antigravity-checkpoints.json"),oldJournal=JSON.parse(readFileSync(journalPath,"utf8"));const oldEpoch=(Object.values(oldJournal.families)[0]as any).epoch;
-  await host.call("signOut",{provider:"antigravity",account:"antigravity"});
-  assert.equal(JSON.parse(readFileSync(authPath,"utf8")).antigravity,undefined);
+  await host.call("signOut",{provider:"pi-antigravity",account:"pi-antigravity"});
+  assert.equal(JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity"],undefined);
   const retained=Object.values(JSON.parse(readFileSync(journalPath,"utf8")).families)as any[];
   assert(retained.some(r=>r.state==="verified"||r.state==="pending"),"host signOut has NO plugin revoke callback: do not mislabel retained checkpoint as revoked");
   const beforeCalls=readFileSync(calls,"utf8").trim().split("\n").length;
-  const signedOutLoad=await host.call("load",{provider:"antigravity",account:"antigravity"});assert.equal(signedOutLoad.fetch,false,"deleted account must not obtain a native fetch loader");
+  const signedOutLoad=await host.call("load",{provider:"pi-antigravity",account:"pi-antigravity"});assert.equal(signedOutLoad.fetch,false,"deleted account must not obtain a native fetch loader");
   assert.equal(readFileSync(calls,"utf8").trim().split("\n").length,beforeCalls,"retained checkpoint cannot dispatch without host auth");
-  const login=await host.call("authorize",{provider:"antigravity",method:1,account:"antigravity"});const url=new URL(login.url),callback=new URL(url.searchParams.get("redirect_uri")!);callback.searchParams.set("state",url.searchParams.get("state")!);callback.searchParams.set("code","fixture-A-code");assert((await host.call("callback",{session:login.session,code:callback.toString()})).ok);
+  const login=await host.call("authorize",{provider:"pi-antigravity",method:1,account:"pi-antigravity"});const url=new URL(login.url),callback=new URL(url.searchParams.get("redirect_uri")!);callback.searchParams.set("state",url.searchParams.get("state")!);callback.searchParams.set("code","fixture-A-code");assert((await host.call("callback",{session:login.session,code:callback.toString()})).ok);
   const freshJournal=JSON.parse(readFileSync(journalPath,"utf8"));freshEpoch=(Object.values(freshJournal.families).find((r:any)=>r.credentials?.access==="fixture-A-consent")as any).epoch;assert.notEqual(freshEpoch,oldEpoch,"re-login must replace the old credential epoch before late refresh returns");
  }
  writeFileSync(join(temp,"token-release"),"");const renewed=await renewal;
- const after=JSON.parse(readFileSync(authPath,"utf8")).antigravity;
+ const after=JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity"];
  if(kind==="delete"){
   assert.equal(after.access,"fixture-A-consent","late old refresh must not overwrite explicit re-login");
   const journal=JSON.parse(readFileSync(join(home,"pi/antigravity-checkpoints.json"),"utf8")),record=Object.values(journal.families).find((r:any)=>r.credentials?.access==="fixture-A-consent")as any;assert.equal(record.epoch,freshEpoch);assert.equal(record.state,"verified");assert.deepEqual(record.consumerHealth,{});assert.equal(record.credentials.access,"fixture-A-consent");
   const again=await host.call("fetch",{...request,body:Buffer.from(JSON.stringify({contents:[{role:"user",parts:[{text:"ordinary after explicit re-login"}]}]})).toString("base64")});assert.equal(again.events?.[0]?.status,200);
-  await host.call("signOut",{provider:"antigravity",account:"antigravity"});assert.equal(JSON.parse(readFileSync(authPath,"utf8")).antigravity,undefined);
+  await host.call("signOut",{provider:"pi-antigravity",account:"pi-antigravity"});assert.equal(JSON.parse(readFileSync(authPath,"utf8"))["pi-antigravity"],undefined);
   console.log("PASS actual host signOut: retained journal is not an active account; fresh login fences late refresh and old health");
  }
  else{
@@ -57,7 +57,7 @@ const host=start();try{
  const again=await host.call("fetch",ordinary);assert.equal(again.events?.[0]?.status,status);
  // An actual host metadata save can land even later with no consumerHealth.
  const {consumerHealth:_removed,...withoutHealth}=after;
- await host.call("import",{provider:"antigravity",key:"antigravity",auth:withoutHealth});
+ await host.call("import",{provider:"pi-antigravity",key:"pi-antigravity",auth:withoutHealth});
  assert.equal((await host.call("fetch",ordinary)).events?.[0]?.status,status,"late host metadata save cannot erase canonical health");
  await host.close();const restarted=start();try{await restarted.init();assert.equal((await restarted.call("fetch",ordinary)).events?.[0]?.status,status,"protection survives actual process restart");}finally{await restarted.close();}
  const journal=JSON.parse(readFileSync(join(home,"pi/antigravity-checkpoints.json"),"utf8"));const records=Object.values(journal.families)as any[];assert(records.some(r=>kind==="cooldown"?Object.keys(r.consumerHealth?.cooldowns??{}).length:r.consumerHealth?.blockedReason==="VALIDATION_REQUIRED"));

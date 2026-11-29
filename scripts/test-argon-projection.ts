@@ -34,7 +34,7 @@ writeFileSync(
   JSON.stringify(
     Object.fromEntries(
       ["A", "B", "C"].map((t) => [
-        t === "A" ? "antigravity" : "antigravity#" + t,
+        t === "A" ? "pi-antigravity" : "pi-antigravity#" + t,
         {
           type: "oauth",
           access: "fixture-" + t,
@@ -200,7 +200,7 @@ const oracle = JSON.parse(readFileSync("scripts/fixtures/native-oracle.json", "u
 let host = start();
 try {
   await host.init();
-  const first = await host.call("check", { provider: "antigravity" });
+  const first = await host.call("check", { provider: "pi-antigravity" });
   assert(first.usage.windows.some((w) => w.pool === "Gemini Argon Models" && w.span === 604800));
   assert(
     !first.usage.windows
@@ -211,12 +211,12 @@ try {
   assert(before.includes("Gemini Argon Models"));
   // A real summary refresh after a host restart must replace persisted old Argon pools.
   writeFileSync(join(temp, "merged"), "1");
-  const refreshed = await host.call("check", { provider: "antigravity" });
+  const refreshed = await host.call("check", { provider: "pi-antigravity" });
   assert(
     !render.familyWindows(refreshed.usage.windows).some((w) => /argon/i.test(w.pool ?? "")),
     "same-process refresh replaces the old dedicated group",
   );
-  const saved = JSON.parse(readFileSync(authPath, "utf8")).antigravity;
+  const saved = JSON.parse(readFileSync(authPath, "utf8"))["pi-antigravity"];
   assert(
     !saved.quota.groups.some((g) => g.buckets.some((b) => b.bucketId.includes("argon"))),
     "no stale dedicated group retained in the account snapshot",
@@ -226,8 +226,8 @@ try {
   await host.init();
   for (const tag of ["A", "B", "C"]) {
     const result = await host.call("check", {
-      provider: "antigravity",
-      ...(tag === "A" ? {} : { account: "antigravity#" + tag }),
+      provider: "pi-antigravity",
+      ...(tag === "A" ? {} : { account: "pi-antigravity#" + tag }),
     });
     const compact = render.familyWindows(result.usage.windows);
     assert(
@@ -266,8 +266,8 @@ try {
   }
   const listed = await host.call("providers", {});
   const provider =
-    listed.providers?.find((p) => p.id === "antigravity") ??
-    listed.find?.((p) => p.id === "antigravity");
+    listed.providers?.find((p) => p.id === "pi-antigravity") ??
+    listed.find?.((p) => p.id === "pi-antigravity");
   assert(provider, JSON.stringify(listed));
   const levels = ["low", "medium", "high"];
   for (const [id, label] of [
@@ -291,7 +291,7 @@ try {
     headers?: Record<string, string>,
   ) {
     const r = await host.call("fetch", {
-      provider: "antigravity",
+      provider: "pi-antigravity",
       model,
       npm: "@ai-sdk/google",
       url: `https://antigravity.invalid/v1beta/models/${model}:generateContent`,

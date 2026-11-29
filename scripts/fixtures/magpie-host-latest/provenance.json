@@ -1,0 +1,29 @@
+{
+  "repository": "https://github.com/yetone/magpie",
+  "commit": "27f573ec5b898473cf731e0c2bc1425532d5a0f0",
+  "files": {
+    "host.js": "internal/plugin/host.js",
+    "pi.js": "internal/plugin/pi.js",
+    "ui-quota.js": "extracted from internal/gui/assets/app.js (unmodified functions)"
+  },
+  "purpose": "Unmodified MIT-licensed latest Magpie host/UI for provider-id usage-withheld regression; never shipped in package files",
+  "gitBlobSHA": {
+    "host.js": "8de1eb2a12c36c00c0b5eecc4eac6067ade031e0",
+    "pi.js": "cd9ad0046a3f091f19a40089d32e6ba149246cf8"
+  },
+  "uiExtractSHA256": "d1b0b4dedb37bf32524c9b0d788afaeec58bea1b5532119ccfe7c14a2225a9de",
+  "uiFunctions": [
+    "accountQuota",
+    "familyWindows",
+    "isPool",
+    "poolLine",
+    "poolOfModel",
+    "poolTip",
+    "poolWindows",
+    "quotaFill",
+    "quotaNoShare",
+    "quotaText",
+    "tiersText",
+    "to100"
+  ]
+}

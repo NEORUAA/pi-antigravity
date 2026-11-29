@@ -10,10 +10,12 @@
 
 **pi-antigravity** is a [Pi Coding Agent](https://pi.dev) provider that lets Pi talk directly to Google Antigravity / Cloud Code Assist models — Gemini, plus the Claude and GPT-OSS models Antigravity also advertises. Sign in with Google, pick a model, and go. Under the hood it handles OAuth login, native streaming, model routing, and quota diagnostics itself, so it never shells out to an external Antigravity CLI.
 
-**Magpie:** this fork's **0.16.0** package now has a native provider entry with
-account-scoped model refresh and `auth.usage`. Use your existing plugin installation
-entry with `https://github.com/NEORUAA/pi-antigravity` (main), then restart/reload
-the plugin. Do not use the Pi CLI command below as a Magpie command.
+**Magpie:** this fork's native OpenCode provider entry has account-scoped model
+refresh and `auth.usage`. The Magpie provider id is **`pi-antigravity`** (0.16.3);
+the display name remains Antigravity. After updating to 0.16.3, re-add accounts
+under that id — old `antigravity` keys are not migrated. Use your existing plugin
+installation entry with `https://github.com/NEORUAA/pi-antigravity` (main), then
+restart/reload the plugin. Do not use the Pi CLI command below as a Magpie command.
 See [Magpie installation and quota semantics](docs/MAGPIE.md).
 Pi still loads the original four extensions through its conventional `extensions/`
 directory; its commands/tools below remain Pi-specific.

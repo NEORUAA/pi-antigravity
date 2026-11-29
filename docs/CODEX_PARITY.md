@@ -285,3 +285,30 @@ Canonical native protection lives in the generation checkpoint, not eventually
 rewritten host metadata. Directory fsync capability is separate from mandatory
 file durability and permissions; see [Magpie persistence notes](MAGPIE.md).
 These changes are not yet on main at the time of this local review record.
+
+## 0.16.3 local candidate: no new Desktop identity to align
+
+Pinned reference remains james-6-23/codex2api
+[`d8e1981f1cc13d0b00fb4d4354e9c8777392319e`](https://github.com/james-6-23/codex2api/tree/d8e1981f1cc13d0b00fb4d4354e9c8777392319e).
+Current remote HEAD at the time of this check is
+[`e2fa4a031b83f3b8931b3b55f89e794a804469ff`](https://github.com/james-6-23/codex2api/commit/e2fa4a031b83f3b8931b3b55f89e794a804469ff)
+(2026-11-29 04:00 JST), **80 commits ahead**, 0 behind.
+
+`auth/antigravity_client.go` and `auth/antigravity_types.go` are byte-identical on
+the pin and on HEAD. There is no new Antigravity Desktop User-Agent, client
+hints, API host, OAuth client, request header, or protocol version in those
+identity sources to port. This package therefore keeps the existing consumer
+identity: default codex profile `antigravity/hub/2.19.1 windows/amd64`, and the
+legacy CLI profile `antigravity/cli/1.5.5 …`. Body `userAgent` remains
+`antigravity`. Changing the Magpie provider id does not change request-line
+identity.
+
+Antigravity-named files that did change after the pin (`docs/ANTIGRAVITY.md`,
+`proxy/antigravity_quota.go`, `proxy/antigravity_quota_test.go`,
+`proxy/antigravity_responses.go`) are gateway quota-exhausted failover and
+OpenAI-usage metadata mapping. They are not a Desktop/official-client
+environment and were not blindly upgraded into this Node/Pi consumer path.
+
+Node/Undici cannot isomorphic Go TLS/HTTP2. That boundary is unchanged. This
+section is not a claim that a provider id, User-Agent, or "CLI vs Desktop"
+choice reduces account-ban risk.
