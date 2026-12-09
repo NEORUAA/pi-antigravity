@@ -2,7 +2,11 @@
  * No transport/browser fingerprint equivalence or account-risk claim is made. */
 import { createHash, randomBytes } from "node:crypto";
 
-export const CODEX_USER_AGENT = "antigravity/hub/2.19.1 windows/amd64";
+/** Fixed Hub identity matching local Antigravity Desktop 2.39.0 language_server
+ * (CFBundle 2.39.0, --stamp CL 1038497264, darwin/arm64). Does not follow the
+ * Magpie host OS/arch. Not a packet-captured wire proof or ban-risk claim. */
+export const CODEX_USER_AGENT =
+  "antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)";
 export const DAILY = "https://daily-cloudcode-pa.googleapis.com";
 export const PRODUCTION = "https://cloudcode-pa.googleapis.com";
 export const SANDBOX = "https://daily-cloudcode-pa.sandbox.googleapis.com";
@@ -51,6 +55,16 @@ export function profileUserAgent(): string {
   return (
     (process.env.ANTIGRAVITY_USER_AGENT || process.env.NOAGY_USER_AGENT)?.trim() || CODEX_USER_AGENT
   );
+}
+/** A verification fence belongs to the fingerprint that received it. */
+export function activeBlockedReason(
+  health: { blockedReason?: string; blockIdentity?: string } | undefined,
+): string | undefined {
+  const reason = health?.blockedReason;
+  if (!reason) return undefined;
+  if (reason === "VALIDATION_REQUIRED" && health?.blockIdentity !== profileUserAgent())
+    return undefined;
+  return reason;
 }
 export function profileHeaders(token: string): Record<string, string> {
   return {

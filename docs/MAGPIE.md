@@ -1,9 +1,9 @@
-# Magpie: native quota and account catalog (0.16.3 local candidate)
+# Magpie: native quota and account catalog (0.16.4 local candidate)
 
 This revision is a **local review candidate**, not yet pushed/released. Current
-GitHub `main` already includes published **0.16.2** plus later user commits
-(`eae25cef`); this branch is **0.16.3**. Do not repeatedly reinstall or re-login
-to work around a not-yet-published fix.
+GitHub `main` already includes **0.16.3** (`pi-antigravity` provider id); this
+branch is **0.16.4** (Desktop 2.39.0 Hub identity). Do not repeatedly reinstall
+or re-login to work around a not-yet-published fix.
 
 ## Install / identify
 
@@ -12,7 +12,7 @@ to work around a not-yet-published fix.
    extension, not an HTTP API service or standalone executable. No base_url server
    needs to be started. No npm/release artifact is published by this change.
 2. Update/reload the installed package and restart its plugin runtime. Confirm the
-   published manifest on `main` is **0.16.2** (this local review branch is **0.16.3**), `main: ./src/magpie.ts`, with `./server` export. The Magpie/OpenCode provider id is **`pi-antigravity`**; the display name remains Antigravity.
+   published manifest on `main` is **0.16.3** (this local review branch is **0.16.4**), `main: ./src/magpie.ts`, with `./server` export. The Magpie/OpenCode provider id is **`pi-antigravity`**; the display name remains Antigravity.
    This matters: the previous Pi bridge could run chat but discarded usage hooks.
    No particular Magpie menu name or undocumented cache path is assumed here.
 3. Keep the existing Antigravity Google account if valid. Re-login is **not** the
@@ -79,6 +79,26 @@ The journal remains single-writer per plugin runtime, not a distributed database
 Pi account. Pi commands and optional search/URL/image tools remain Pi extensions;
 the old Magpie Pi bridge did not expose Pi commands/tools either.
 
+## 0.16.4 local candidate: Desktop 2.39.0 Hub identity
+
+Not published yet. The default Hub User-Agent is intentionally fixed to the local
+Antigravity Desktop 2.39.0 `language_server` identity (that machine's
+CFBundleShortVersionString `2.39.0`, `--stamp` CL `1038497264`, darwin/arm64):
+
+`antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)`
+
+It does **not** follow the Magpie host OS/arch. A Magpie process on Linux or
+Windows still claims `os_type=darwin; arch=arm64`. There is no packet capture
+proving the live Desktop wire User-Agent is exactly this full string; the stamp
+and binary format fragments support constructing it. `ANTIGRAVITY_USER_AGENT`
+still overrides it. The legacy `pi` CLI UA is unchanged. Body generation
+`userAgent` stays `antigravity`. `loadCodeAssist` / `onboardUser` send only
+`{ ideType: "ANTIGRAVITY" }`. Node/Undici cannot isomorphic Desktop/Go TLS/HTTP2.
+A `VALIDATION_REQUIRED` fence recorded under another fingerprint is not reused;
+a new Google 403 still blocks; `TOS_VIOLATION` is unchanged. This is **not** a
+ban-risk or zero-ban claim. The fingerprint is **not** taken from pinned
+codex2api (which still defaults to `antigravity/hub/2.19.1 windows/amd64`).
+
 ## 0.16.3 local candidate: Magpie provider id
 
 Not published yet. Magpie daily at `27f573ec` (withhold introduced in `02da62582e`,
@@ -99,10 +119,9 @@ plugin or `agy-cli` / `agy-tui`.
 id.** Existing host auth keys `antigravity` and `antigravity#…` are recognized as
 a different provider and are **not** migrated. This package will not silently
 rewrite other people's account stores. Valid Google credentials themselves do not
-need a new OAuth client; the product name, OAuth client, endpoints, model ids,
-and request-line User-Agent (`antigravity/hub/2.19.1 windows/amd64` on the default
-codex profile, or the legacy CLI UA) are unchanged. Pi's `/login antigravity` and
-`PROVIDER_ID` also stay `antigravity`; that is a different loader.
+need a new OAuth client; the product name, OAuth client, endpoints, and model ids
+stay the same. Pi's `/login antigravity` and `PROVIDER_ID` also stay
+`antigravity`; that is a different loader.
 
 The first Magpie account key for this plugin is the provider id itself
 (`pi-antigravity`); later accounts are `pi-antigravity#` plus a host-assigned

@@ -1,3 +1,25 @@
+## 0.16.4 (local candidate, not published)
+
+- Match the default Hub User-Agent to the local Antigravity Desktop 2.39.0
+  `language_server` stamp (verified on that machine: CFBundleShortVersionString
+  2.39.0, `--stamp` CL 1038497264, darwin/arm64):
+  `antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)`.
+  This string is intentionally fixed to that Desktop identity; it does **not**
+  follow the Magpie host OS/arch. A Linux/Windows Magpie host still sends
+  `os_type=darwin; arch=arm64`. There is no packet capture proving the live
+  Desktop wire string is exactly this full value; stamp + binary format fragments
+  support it. `loadCodeAssist` and `onboardUser` send only `{ ideType: "ANTIGRAVITY" }`.
+  The Node `X-Goog-Api-Client: gl-node/...` header, `pluginType: GEMINI`,
+  `PLATFORM_UNSPECIFIED`, and the snake_case credit metadata are not sent.
+  `ANTIGRAVITY_USER_AGENT` still overrides the User-Agent. A `VALIDATION_REQUIRED`
+  fence recorded under another fingerprint is not reused. A new 403 from Google
+  still blocks that account. `TOS_VIOLATION` is unchanged. Node/Undici still cannot
+  isomorphic Desktop/Go TLS/HTTP2. This is not a ban-risk or zero-ban claim.
+- Pinned codex2api `d8e1981f` `auth/antigravity_client.go` /
+  `auth/antigravity_types.go` remain identical on recent HEAD and still default to
+  `antigravity/hub/2.19.1 windows/amd64`. The Hub fingerprint above is aligned to
+  the local Desktop 2.39.0 language server, not ported from codex2api.
+
 ## 0.16.3 (local candidate, not published)
 
 - Change the Magpie/OpenCode provider id from `antigravity` to `pi-antigravity`
@@ -7,15 +29,15 @@
   update, re-add accounts under the new id. Existing `antigravity` /
   `antigravity#…` keys are not migrated, and this package does not rewrite
   other people's account stores. Display name, Pi `/login antigravity`, and
-  Google request-line identity (UA, OAuth, endpoints, model ids) stay
-  unchanged.
-- Rechecked pinned codex2api `d8e1981f` against current HEAD `e2fa4a03`
+  OAuth client, endpoints, and model ids stay unchanged.
+- Rechecked pinned codex2api `d8e1981f` against HEAD `e2fa4a03`
   (80 commits ahead, as of 2026-11-29 04:00 JST). `auth/antigravity_client.go`
   and `auth/antigravity_types.go` are identical. There is no new Antigravity
-  Desktop UA, client-hints, OAuth client, or protocol identity to align.
-  Post-pin Antigravity file changes are gateway quota failover and usage
-  metadata mapping only and were not ported. Node/Undici still cannot
+  Desktop UA, client-hints, OAuth client, or protocol identity to align from
+  that pin. Post-pin Antigravity file changes are gateway quota failover and
+  usage metadata mapping only and were not ported. Node/Undici still cannot
   isomorphic Go TLS/HTTP2. This is not a ban-risk or zero-ban claim.
+
 
 ## 0.16.2 (local candidate, not published)
 

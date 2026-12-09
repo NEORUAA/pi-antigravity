@@ -29,7 +29,7 @@ try {
     assert.deepEqual(calls.slice(0,6).map(c => c.url), [SANDBOX,SANDBOX,DAILY,DAILY,PRODUCTION,PRODUCTION].map(base => `${base}/v1internal:fetchAvailableModels`));
     assert.deepEqual(calls.slice(0,6).map(c => c.body), [{project:"project"},{},{project:"project"},{},{project:"project"},{}]);
     assert.ok(calls.every(c => c.headers.get("User-Agent") === CODEX_USER_AGENT));
-    assert.deepEqual(calls.at(-1)?.body, { metadata: { ide_type: "ANTIGRAVITY", ide_version: "2.19.1", ide_name: "antigravity" } });
+    assert.deepEqual(calls.at(-1)?.body, { metadata: { ideType: "ANTIGRAVITY" } });
     assert.equal(result.aiCredits,12.5); assert.equal(result.groupsObserved,true);
   });
   await test("source final forbidden snapshot denies dispatch but optional summary/credits remain observations", async () => {
@@ -82,7 +82,7 @@ try {
     profile("old-access","old@example.invalid"); refresh("new-access","rotated-fixture"); profile("new-access","new@example.invalid");
     const seen:Array<[string,string,unknown]>=[];
     globalThis.fetch=(async (url,init)=>{const method=String(url).split(":").at(-1)!;const token=new Headers(init?.headers).get("authorization")!; seen.push([token,method,JSON.parse(String(init?.body))]);
-      if (method==="loadCodeAssist" && !(JSON.parse(String(init?.body)).metadata?.ide_name)) return json({cloudaicompanionProject:token.includes("old")?"old-project":"new-project"});
+      if (method==="loadCodeAssist") return json({cloudaicompanionProject:token.includes("old")?"old-project":"new-project",paidTier:{availableCredits:[{creditAmount:"12.5"}]}});
       if (method==="fetchAvailableModels" && token.includes("old")) return json({},401);
       return defaults(String(url)); }) as typeof fetch;
     await assert.rejects(synchronizeAntigravityCredential({access:"old-access",refresh:"fixture-refresh-a",expires:Date.now()+3600_000,email:"old@example.invalid",projectId:"stale-project"}), /principal changed/);
@@ -104,7 +104,7 @@ try {
   await test("full one-shot refresh is single-flight, snapshot persisted and family-gated failover", async () => {
     refresh("flight-access","flight-rotated");profile("flight-access","flight@example.invalid");
     let catalogs=0;
-    globalThis.fetch=(async (url,init)=>{const u=String(url);if(u.endsWith("fetchAvailableModels"))catalogs++;if(u.endsWith("loadCodeAssist")&&!JSON.parse(String(init?.body)).metadata?.ide_name)return json({cloudaicompanionProject:"flight-project"});return defaults(u);}) as typeof fetch;
+    globalThis.fetch=(async (url,init)=>{const u=String(url);if(u.endsWith("fetchAvailableModels"))catalogs++;if(u.endsWith("loadCodeAssist"))return json({cloudaicompanionProject:"flight-project",paidTier:{availableCredits:[{creditAmount:"12.5"}]}});return defaults(u);}) as typeof fetch;
     const values=await Promise.all(Array.from({length:8},()=>refreshAntigravityToken({access:"",refresh:"flight-fixture",expires:0})));
     assert.ok(values.every(v=>v===values[0]));assert.equal(catalogs,1);
     const saved=rememberAccount(values[0]);assert.ok(loadAccountStore().accounts[saved.accountId].quota?.groupsMeta);
@@ -129,7 +129,7 @@ try {
       rememberAccount({access:"delete-success-old",refresh:"delete-success-refresh",expires:0,email:"delete-success@example.invalid",projectId:"project"});
       mock.get("https://oauth2.googleapis.com").intercept({path:"/token",method:"POST"}).reply(200,{access_token:"delete-success-new",expires_in:3600}).delay(20);
 
-      globalThis.fetch=(async (url,init)=>String(url).endsWith("loadCodeAssist")&&!JSON.parse(String(init?.body)).metadata?.ide_name?json({cloudaicompanionProject:"project"}):defaults(String(url))) as typeof fetch;
+      globalThis.fetch=(async (url,init)=>String(url).endsWith("loadCodeAssist")?json({cloudaicompanionProject:"project",paidTier:{availableCredits:[{creditAmount:"12.5"}]}}):defaults(String(url))) as typeof fetch;
       const activation=activateAccount("delete-success@example.invalid");
       const rejected=assert.rejects(activation,/removed during activation|superseded/);
       await new Promise(resolve=>setImmediate(resolve));
