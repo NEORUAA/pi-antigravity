@@ -26,7 +26,7 @@ import type { OAuthCredentials } from "@earendil-works/pi-ai";
 import { defaultProjectId } from "../client/client.js";
 import type { AntigravityApiKey, AntigravityOAuthCredentials } from "../types/types.js";
 import { quotaGate } from "./quota-snapshot.js";
-import { legacyProfile } from "../compat/profile.js";
+import { activeBlockedReason, legacyProfile, profileUserAgent } from "../compat/profile.js";
 import { OAuthRefreshError, refreshAntigravityToken } from "./oauth.js";
 
 const ACCOUNTS_FILE = "antigravity-accounts.json";
@@ -39,6 +39,7 @@ export type StoredAccount = AntigravityOAuthCredentials & {
   lastUsedAt: number;
   health?: {
     blockedReason?: string;
+    blockIdentity?: string;
     cooldowns?: Record<string, number>;
     /** Sanitized outcome only: never persist raw upstream error bodies or tokens. */
     lastFailure?: { at: number; status: number; kind: string; model: string };
@@ -336,8 +337,9 @@ export function listAccounts(): AccountSummary[] {
 }
 
 async function ensureFresh(account: StoredAccount): Promise<StoredAccount> {
-  if (!legacyProfile() && account.health?.blockedReason)
-    throw new Error(`Antigravity account needs re-login: ${account.health.blockedReason}`);
+  const blocked = activeBlockedReason(account.health);
+  if (!legacyProfile() && blocked)
+    throw new Error(`Antigravity account needs re-login: ${blocked}`);
   // expires already carries the SDK's five-minute lead; do not subtract it twice.
   if (!legacyProfile() && !checkpointTokenUsable(account.access))
     return accountFromCredentials(await refreshAntigravityToken(account), account);
@@ -368,7 +370,7 @@ export async function activateAccount(selector: string): Promise<StoredAccount> 
   const live = latest.accounts[account.accountId];
   if (!live) throw new Error("Antigravity account was removed during activation");
   account.health = live.health;
-  if (!legacyProfile() && account.health?.blockedReason)
+  if (!legacyProfile() && activeBlockedReason(account.health))
     throw new Error("Antigravity account became blocked during activation");
   account.lastUsedAt = Date.now();
   latest.accounts[account.accountId] = account;
@@ -405,7 +407,7 @@ export async function removeAccount(selector: string): Promise<StoredAccount | u
   const latest = loadAccountStore();
   if (latest.activeAccountId) return latest.accounts[latest.activeAccountId];
   const live = latest.accounts[next.accountId];
-  if (!live || (!legacyProfile() && live.health?.blockedReason)) return undefined;
+  if (!live || (!legacyProfile() && activeBlockedReason(live.health))) return undefined;
   updated.health = live.health;
   updated.lastUsedAt = Date.now();
   latest.accounts[updated.accountId] = updated;
@@ -477,7 +479,7 @@ function available(account: StoredAccount, model?: string): boolean {
   }
   if (
     (!legacyProfile() && !checkpointTokenUsable(account.access)) ||
-    account.health?.blockedReason ||
+    activeBlockedReason(account.health) ||
     (!legacyProfile() && quotaGate(account.quota, model ?? "").blocked)
   )
     return false;
@@ -514,7 +516,10 @@ export function markAccountHealth(
   const account = accountForToken(store, token);
   if (!account) return;
   account.health ??= {};
-  if (options.block) account.health.blockedReason = options.block;
+  if (options.block) {
+    account.health.blockedReason = options.block;
+    account.health.blockIdentity = profileUserAgent();
+  }
   if (options.failure) account.health.lastFailure = options.failure;
   if (options.cooldownMs) {
     account.health.cooldowns ??= {};

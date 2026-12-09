@@ -60,7 +60,8 @@ try {
     assert.deepEqual(calls[0].body, fixture.loadBody); assert.deepEqual(calls[1].body, fixture.onboardBody);
     assert.match(calls[0].url, /^https:\/\/cloudcode-pa.googleapis.com/);
     assert.match(calls[1].url, /^https:\/\/daily-cloudcode-pa.googleapis.com/);
-    assert.equal(calls[1].headers.get("X-Goog-Api-Client"), "gl-node/22.21.1");
+    assert.equal(calls[0].headers.get("X-Goog-Api-Client"), null);
+    assert.equal(calls[1].headers.get("X-Goog-Api-Client"), null);
     assert.ok(calls.every((call) => call.headers.get("User-Agent") === fixture.userAgent));
     assert.deepEqual(sleeps, [2000]);
   });

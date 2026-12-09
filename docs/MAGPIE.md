@@ -99,9 +99,11 @@ plugin or `agy-cli` / `agy-tui`.
 id.** Existing host auth keys `antigravity` and `antigravity#…` are recognized as
 a different provider and are **not** migrated. This package will not silently
 rewrite other people's account stores. Valid Google credentials themselves do not
-need a new OAuth client; the product name, OAuth client, endpoints, model ids,
-and request-line User-Agent (`antigravity/hub/2.19.1 windows/amd64` on the default
-codex profile, or the legacy CLI UA) are unchanged. Pi's `/login antigravity` and
+need a new OAuth client; the product name, OAuth client, endpoints, and model ids
+stay the same. The default codex request-line User-Agent now matches local
+Antigravity Desktop 2.39.0:
+`antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)`.
+The legacy CLI UA is unchanged. Pi's `/login antigravity` and
 `PROVIDER_ID` also stay `antigravity`; that is a different loader.
 
 The first Magpie account key for this plugin is the provider id itself

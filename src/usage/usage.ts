@@ -65,13 +65,6 @@ function formatReset(resetTime?: string): string {
   return `${mins}m`;
 }
 
-function jsonHeaders(token: string): Record<string, string> {
-  return {
-    ...antigravityHeaders(token),
-    Accept: "application/json",
-  };
-}
-
 async function postJson(
   path: string,
   token: string,
@@ -82,7 +75,7 @@ async function postJson(
     try {
       const res = await antigravityFetch(`${endpoint}${path}`, {
         method: "POST",
-        headers: jsonHeaders(token),
+        headers: antigravityHeaders(token),
         body: JSON.stringify(body),
       });
       setLastEndpoint(endpoint);
@@ -226,11 +219,7 @@ function parseTier(value: unknown): TierInfo | undefined {
 async function loadCodeAssistSafe(token: string) {
   try {
     return await postJson("/v1internal:loadCodeAssist", token, {
-      metadata: {
-        ideType: "ANTIGRAVITY",
-        platform: "PLATFORM_UNSPECIFIED",
-        pluginType: "GEMINI",
-      },
+      metadata: { ideType: "ANTIGRAVITY" },
     });
   } catch {
     return null;

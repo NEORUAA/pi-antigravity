@@ -25,6 +25,8 @@ export type ConsumerCooldown = {
 };
 export type ConsumerHealth = {
   blockedReason?: string;
+  /** User-Agent that recorded blockedReason. Verification fences do not carry across fingerprints. */
+  blockIdentity?: string;
   cooldowns?: Record<string, number>;
   cooldownReasons?: Record<string, ConsumerCooldown>;
   lastFailure?: { at: number; status: number; kind: string; model: string };
@@ -73,6 +75,7 @@ function validConsumerHealth(health: unknown): health is ConsumerHealth {
   if (
     !plain(health) ||
     (health.blockedReason !== undefined && typeof health.blockedReason !== "string") ||
+    (health.blockIdentity !== undefined && typeof health.blockIdentity !== "string") ||
     (health.cooldowns !== undefined &&
       (!plain(health.cooldowns) ||
         Object.values(health.cooldowns).some(

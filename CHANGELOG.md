@@ -7,14 +7,22 @@
   update, re-add accounts under the new id. Existing `antigravity` /
   `antigravity#…` keys are not migrated, and this package does not rewrite
   other people's account stores. Display name, Pi `/login antigravity`, and
-  Google request-line identity (UA, OAuth, endpoints, model ids) stay
-  unchanged.
+  OAuth client, endpoints, and model ids stay unchanged.
+- Match the default Hub User-Agent to the local Antigravity Desktop 2.39.0
+  `language_server` stamp:
+  `antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)`.
+  `loadCodeAssist` and `onboardUser` send only `{ ideType: "ANTIGRAVITY" }`.
+  The Node `X-Goog-Api-Client: gl-node/...` header, `pluginType: GEMINI`,
+  `PLATFORM_UNSPECIFIED`, and the snake_case credit metadata are not sent.
+  `ANTIGRAVITY_USER_AGENT` still overrides the User-Agent. A `VALIDATION_REQUIRED`
+  fence recorded under another fingerprint is not reused. A new 403 from Google
+  still blocks that account. This is not a ban-risk or zero-ban claim.
 - Rechecked pinned codex2api `d8e1981f` against current HEAD `e2fa4a03`
   (80 commits ahead, as of 2026-11-29 04:00 JST). `auth/antigravity_client.go`
-  and `auth/antigravity_types.go` are identical. There is no new Antigravity
-  Desktop UA, client-hints, OAuth client, or protocol identity to align.
-  Post-pin Antigravity file changes are gateway quota failover and usage
-  metadata mapping only and were not ported. Node/Undici still cannot
+  and `auth/antigravity_types.go` are identical. That pin has no newer Desktop
+  UA; the Hub fingerprint above follows the local 2.39.0 language server
+  instead. Post-pin Antigravity file changes are gateway quota failover and
+  usage metadata mapping only and were not ported. Node/Undici still cannot
   isomorphic Go TLS/HTTP2. This is not a ban-risk or zero-ban claim.
 
 ## 0.16.2 (local candidate, not published)

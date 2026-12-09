@@ -1,6 +1,6 @@
 /** Pinned codex2api auth/antigravity_client.go Sync quota/summary/credits steps,
  * with local V2 group observations (quota_gate.go/quota_family.go). No polling. */
-import { DAILY, PRODUCTION, SANDBOX, profileUserAgent } from "../compat/profile.js";
+import { DAILY, PRODUCTION, SANDBOX } from "../compat/profile.js";
 import { isRecord, antigravityEnv } from "../utils/util.js";
 import { postControl, ControlPlaneError } from "./control-plane.js";
 
@@ -332,14 +332,12 @@ export async function fetchQuotaSnapshot(
     }
   }
   if (!snapshot.groupsObserved) snapshot.warnings.push("quota_summary_unavailable");
-  const product = profileUserAgent().trim().split(" ")[0];
-  const version = /^(?:antigravity\/hub\/|antigravity\/)(.+)$/i.exec(product)?.[1] ?? "2.19.1";
   try {
     const result = await postControl(
       token,
       DAILY,
       "loadCodeAssist",
-      { metadata: { ide_type: "ANTIGRAVITY", ide_version: version, ide_name: "antigravity" } },
+      { metadata: { ideType: "ANTIGRAVITY" } },
       options.signal,
     );
     if (!isRecord(result)) throw new Error("Invalid AI credits response");

@@ -13,7 +13,7 @@ import { loginAntigravity, refreshAntigravityToken, getApiKey } from "./auth/oau
 import { observeAccount } from "./auth/account-view.js";
 import { accountModelIds, accountSupportsModel } from "./compat/account-catalog.js";
 import { CODEX_CATALOG, codexModelBaseName, type Variant } from "./compat/catalog.js";
-import { codexRequestId } from "./compat/profile.js";
+import { activeBlockedReason, codexRequestId, profileUserAgent } from "./compat/profile.js";
 import {
   normalizeNativeGeminiRequest,
   nativeThinkingLevel,
@@ -297,6 +297,7 @@ function recordFailure(
       (_token, _model, update) => {
         if (update.block) {
           health.blockedReason = update.block;
+          health.blockIdentity = profileUserAgent();
           quote = {
             key: errorCacheKey(lease, c, `account:${update.block}:${model}`),
             until: now + 30 * 60_000,
@@ -374,15 +375,16 @@ function accountBlockResponse(
   c: AntigravityOAuthCredentials,
   runtime: string,
 ): Response | undefined {
-  if (health.blockedReason) {
+  const blocked = activeBlockedReason(health);
+  if (blocked) {
     const fallback =
-      health.blockedReason === "VALIDATION_REQUIRED"
+      blocked === "VALIDATION_REQUIRED"
         ? localError(403, verificationMessage, "VALIDATION_REQUIRED")
-        : health.blockedReason === "TOS_VIOLATION"
+        : blocked === "TOS_VIOLATION"
           ? localError(403, restrictedMessage, "TOS_VIOLATION")
           : localError(403, "Google Antigravity access is restricted for this account.");
     return Response.json(
-      { error: cachedFailure(lease, c, `account:${health.blockedReason}:${runtime}`) ?? fallback },
+      { error: cachedFailure(lease, c, `account:${blocked}:${runtime}`) ?? fallback },
       { status: 403 },
     );
   }

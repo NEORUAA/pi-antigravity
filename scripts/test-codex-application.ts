@@ -15,7 +15,7 @@ const { CODEX_CATALOG } = await import("../src/compat/catalog.js");
 const { consumerEvents } = await import("../src/client/consumer-sse.js");
 const { consumerBlockReason, observeConsumerFailure, quotaSignal, durationMillis } = await import("../src/client/codex-transport.js");
 const { piToolSchema } = await import("../src/compat/schema.js");
-const { codexSessionId } = await import("../src/compat/profile.js");
+const { activeBlockedReason, codexSessionId, CODEX_USER_AGENT } = await import("../src/compat/profile.js");
 const { executeAntigravitySearch } = await import("../src/search/search.js");
 const { generateAntigravityImageContent } = await import("../src/image/image.js");
 const { refreshAntigravityModels } = await import("../src/models/discovery.js");
@@ -29,6 +29,10 @@ function account(token = "fixture-a", email = "a@example.invalid", projectId = "
 function json(value: unknown, status = 200) { return new Response(JSON.stringify(value), { status }); }
 function errorBody(code: number, reason?: string) { return { error: { code, status: code === 429 ? "RESOURCE_EXHAUSTED" : "PERMISSION_DENIED", message: "Synthetic upstream failure", details: reason ? [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason }] : [] } }; }
 assert.equal(consumerBlockReason(403, JSON.stringify(errorBody(403, "VALIDATION_REQUIRED"))), "VALIDATION_REQUIRED");
+assert.equal(activeBlockedReason({ blockedReason: "VALIDATION_REQUIRED" }), undefined);
+assert.equal(activeBlockedReason({ blockedReason: "VALIDATION_REQUIRED", blockIdentity: "antigravity/hub/2.19.1 windows/amd64" }), undefined);
+assert.equal(activeBlockedReason({ blockedReason: "VALIDATION_REQUIRED", blockIdentity: CODEX_USER_AGENT }), "VALIDATION_REQUIRED");
+assert.equal(activeBlockedReason({ blockedReason: "TOS_VIOLATION" }), "TOS_VIOLATION");
 assert.equal(consumerBlockReason(403, JSON.stringify({error: {message: "Permission denied", metadata: {label: "TOS_VIOLATION"}}})), undefined);
 function sse(documents: unknown[]) { return new Response(documents.map((document) => `data: ${JSON.stringify(document)}\n\n`).join("")); }
 const delta = { response: { candidates: [{ content: { parts: [{ text: "already emitted" }] } }] } };
@@ -93,7 +97,7 @@ try {
   });
   await test("search shares Hub headers/session/transport and makes no citation probes by default", async () => {
     fresh(); let calls = 0;
-    globalThis.fetch = (async (url, init) => { calls++; assert.match(String(url), /^https:\/\/daily-cloudcode-pa.googleapis.com\/v1internal:generateContent$/); const body = JSON.parse(String(init?.body)); assert.match(body.requestId, /^agent\/\d+\/[a-f0-9]{8}$/); assert.match(body.request.sessionId, /^-\d+$/); assert.equal(new Headers(init?.headers).get("User-Agent"), "antigravity/hub/2.19.1 windows/amd64"); return json({ response: { candidates: [{ content: { parts: [{ text: "fixture synthesis" }] }, groundingMetadata: { groundingChunks: [{ web: { uri: "https://example.invalid/source", title: "Source" } }] } }] } }); }) as typeof fetch;
+    globalThis.fetch = (async (url, init) => { calls++; assert.match(String(url), /^https:\/\/daily-cloudcode-pa.googleapis.com\/v1internal:generateContent$/); const body = JSON.parse(String(init?.body)); assert.match(body.requestId, /^agent\/\d+\/[a-f0-9]{8}$/); assert.match(body.request.sessionId, /^-\d+$/); assert.equal(new Headers(init?.headers).get("User-Agent"), "antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)"); return json({ response: { candidates: [{ content: { parts: [{ text: "fixture synthesis" }] }, groundingMetadata: { groundingChunks: [{ web: { uri: "https://example.invalid/source", title: "Source" } }] } }] } }); }) as typeof fetch;
     assert.match(await executeAntigravitySearch({ apiKey: JSON.stringify({ token: "unstored", projectId: "project-a" }), query: "fixture" }), /fixture synthesis/); assert.equal(calls, 1);
   });
   await test("search and images never replay a 200 structured error as model/endpoint fallback", async () => {

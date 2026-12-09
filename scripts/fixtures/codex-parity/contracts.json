@@ -1,8 +1,8 @@
 {
   "reference": "james-6-23/codex2api@d8e1981f1cc13d0b00fb4d4354e9c8777392319e",
-  "userAgent": "antigravity/hub/2.19.1 windows/amd64",
+  "userAgent": "antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)",
   "loadBody": {"metadata":{"ideType":"ANTIGRAVITY"}},
-  "onboardBody": {"tierId":"free-tier","metadata":{"ideType":"ANTIGRAVITY","platform":"PLATFORM_UNSPECIFIED","pluginType":"GEMINI"}},
+  "onboardBody": {"tierId":"free-tier","metadata":{"ideType":"ANTIGRAVITY"}},
   "loadPending": {"cloudaicompanionProject":"","allowedTiers":[{"id":"free-tier","isDefault":true}]},
   "onboardPending": {"done":false},
   "onboardDone": {"done":true,"response":{"cloudaicompanionProject":{"id":"fixture-project"}}},

@@ -52,10 +52,7 @@ export async function postControl(
   const timeout = AbortSignal.timeout(30_000);
   const res = await antigravityFetch(`${base}/v1internal:${method}`, {
     method: "POST",
-    headers: {
-      ...profileHeaders(token),
-      ...(method === "onboardUser" ? { "X-Goog-Api-Client": "gl-node/22.21.1" } : {}),
-    },
+    headers: profileHeaders(token),
     body: JSON.stringify(body),
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     redirect: "error",
@@ -163,11 +160,7 @@ export async function provisionIdentity(
     context.projectId = options.preserveProjectId;
   if (context.projectId) return context;
   const tierId = selectOnboardTier(context);
-  const onboardMetadata: Record<string, string> = {
-    ideType: "ANTIGRAVITY",
-    platform: "PLATFORM_UNSPECIFIED",
-    pluginType: "GEMINI",
-  };
+  const onboardMetadata: Record<string, string> = { ideType: "ANTIGRAVITY" };
   const onboardBody: Record<string, unknown> = { tierId, metadata: onboardMetadata };
   if (userProject && tierId !== "free-tier") {
     onboardBody.cloudaicompanionProject = userProject;
