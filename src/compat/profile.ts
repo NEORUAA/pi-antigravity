@@ -2,8 +2,9 @@
  * No transport/browser fingerprint equivalence or account-risk claim is made. */
 import { createHash, randomBytes } from "node:crypto";
 
-/** Local Antigravity Desktop 2.39.0 language_server stamp (darwin/arm64, CL 1038497264).
- * Not a ban-risk or zero-ban claim. */
+/** Fixed Hub identity matching local Antigravity Desktop 2.39.0 language_server
+ * (CFBundle 2.39.0, --stamp CL 1038497264, darwin/arm64). Does not follow the
+ * Magpie host OS/arch. Not a packet-captured wire proof or ban-risk claim. */
 export const CODEX_USER_AGENT =
   "antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)";
 export const DAILY = "https://daily-cloudcode-pa.googleapis.com";

@@ -286,7 +286,7 @@ rewritten host metadata. Directory fsync capability is separate from mandatory
 file durability and permissions; see [Magpie persistence notes](MAGPIE.md).
 These changes are not yet on main at the time of this local review record.
 
-## 0.16.3 local candidate: no new Desktop identity to align
+## 0.16.4: Hub identity from local Desktop 2.39.0 (not from c2a)
 
 Pinned reference remains james-6-23/codex2api
 [`d8e1981f1cc13d0b00fb4d4354e9c8777392319e`](https://github.com/james-6-23/codex2api/tree/d8e1981f1cc13d0b00fb4d4354e9c8777392319e).
@@ -297,11 +297,14 @@ Current remote HEAD at the time of this check is
 `auth/antigravity_client.go` and `auth/antigravity_types.go` are byte-identical on
 the pin and on HEAD. There is no new Antigravity Desktop User-Agent, client
 hints, API host, OAuth client, request header, or protocol version in those
-identity sources to port. The default codex Hub fingerprint instead follows the
-local Antigravity Desktop 2.39.0 language server:
+identity sources to port from c2a. The default Hub fingerprint instead follows the
+local Antigravity Desktop 2.39.0 language server (stamp CL `1038497264`) and is
+**fixed** to that identity:
 `antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)`.
-The legacy CLI profile stays `antigravity/cli/1.5.5 …`. Body `userAgent` remains
-`antigravity`. This is not a ban-risk or zero-ban claim.
+It does not follow the Magpie host OS/arch. There is no packet capture of the live
+Desktop wire string; stamp + binary format fragments support it. The legacy CLI
+profile stays `antigravity/cli/1.5.5 …`. Body `userAgent` remains `antigravity`.
+This is not a ban-risk or zero-ban claim.
 
 Antigravity-named files that did change after the pin (`docs/ANTIGRAVITY.md`,
 `proxy/antigravity_quota.go`, `proxy/antigravity_quota_test.go`,

@@ -12,7 +12,7 @@
 
 **Magpie:** this fork's native OpenCode provider entry has account-scoped model
 refresh and `auth.usage`. The Magpie provider id is **`pi-antigravity`** (0.16.3);
-the display name remains Antigravity. After updating to 0.16.3, re-add accounts
+the display name remains Antigravity. From 0.16.4 the default Hub User-Agent is fixed to local Desktop 2.39.0 (`darwin`/`arm64`/`cl=1038497264`); that is not a ban-risk claim. After updating to 0.16.3, re-add accounts
 under that id — old `antigravity` keys are not migrated. Use your existing plugin
 installation entry with `https://github.com/NEORUAA/pi-antigravity` (main), then
 restart/reload the plugin. Do not use the Pi CLI command below as a Magpie command.
@@ -196,7 +196,7 @@ A tier that answers with a generic resource-exhausted error is retried on the ot
 
 A successful refresh replaces the catalog with advertised models and routes, removing entries absent from all responding endpoints. Live capabilities and token limits override static defaults; grouped variants use the smallest advertised limits. Known thinking variants such as `gemini-4-hydrogen-low` / `-medium` / `-high` / `-xhigh` become one public model. Unfamiliar suffixes and opaque IDs stay usable as exact runtime IDs when they pass the catalog filters.
 
-Use `/antigravity.refresh` to bypass the four-hour cache, or `/antigravity.models` to view live availability and quota. Account/project changes and older cache formats trigger discovery on the next network-enabled refresh. Failed or unrecognized responses keep the last-known-good catalog; forced refreshes report the error. Arbitrary API schema changes can still require an extension update. The default fingerprint matches local Antigravity Desktop 2.39.0 (`antigravity/hub/2.39.0`, `aidev_client`, darwin/arm64, cl `1038497264`). `ANTIGRAVITY_USER_AGENT` overrides it.
+Use `/antigravity.refresh` to bypass the four-hour cache, or `/antigravity.models` to view live availability and quota. Account/project changes and older cache formats trigger discovery on the next network-enabled refresh. Failed or unrecognized responses keep the last-known-good catalog; forced refreshes report the error. Arbitrary API schema changes can still require an extension update. The default fingerprint is fixed to local Antigravity Desktop 2.39.0 (`antigravity/hub/2.39.0 (aidev_client; os_type=darwin; arch=arm64; cl=1038497264)`); it does not follow the Magpie host OS/arch, and is not a ban-risk claim. `ANTIGRAVITY_USER_AGENT` overrides it.
 
 ### Why Claude and GPT-OSS appear
 
@@ -286,7 +286,7 @@ Provider requests reuse a keep-alive connection pool when the runtime supports i
 ## Troubleshooting
 
 - **No credentials / 401 / 403:** Run `/login antigravity` again, then check `/antigravity.doctor`.
-- **403 `VALIDATION_REQUIRED` / "Verify your account":** If Antigravity Desktop or `agy` shows the same prompt, open the `accounts.google.com` link in a browser signed in to that account and finish it. Re-login alone does not clear a real verification request. `/antigravity.doctor` omits that link because it carries session parameters. If Desktop and `agy` already work, the old Hub fingerprint (`antigravity/hub/2.19.1 windows/amd64`) was the mismatch; a fence recorded under it is not reused after this update.
+- **403 `VALIDATION_REQUIRED` / "Verify your account":** If Antigravity Desktop or `agy` shows the same prompt, open the `accounts.google.com` link in a browser signed in to that account and finish it. Re-login alone does not clear a real verification request. `/antigravity.doctor` omits that link because it carries session parameters. If Desktop and `agy` already work, the old Hub fingerprint (`antigravity/hub/2.19.1 windows/amd64`) was the mismatch; a fence recorded under it is not reused after this update. The default Hub UA is fixed to that Desktop 2.39.0 darwin/arm64 identity even when Magpie runs on Linux/Windows; this is not a zero-ban claim.
 - **Remote/headless machine — browser can't reach `localhost:51121`:** The callback binds to loopback only, so a browser on another machine can't hit it. You have two options:
   - **Paste (no extra setup):** Run `/login antigravity`, open the shown URL and complete Google sign-in in _any_ browser. When it redirects to `http://localhost:51121/oauth-callback?…` and fails to load, copy that full URL from the address bar and paste it into the prompt Pi shows. The code is single-use and expires quickly, so paste promptly.
   - **SSH tunnel (legacy profile only; default users should paste the actual callback URL):** From the machine with the browser, run `ssh -N -L 51121:127.0.0.1:51121 <user>@<server>` and keep it open, then run `/login antigravity` on the server. The redirect to `localhost:51121` tunnels through to the local callback automatically.
