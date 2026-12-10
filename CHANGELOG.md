@@ -1,10 +1,16 @@
 ## 0.16.5 (local candidate, not published)
 
 - Show only the official quota summary groups on the Magpie usage card:
-  `Gemini Models` and `Claude and GPT models`. Models without a summary bucket
-  no longer open a private `Reported quota` line.
-- Do not publish orchestrator or flash-worker model ids. Through this plugin
-  they are ordinary generate calls, not the Desktop swarm.
+  `Gemini Models` and `Claude and GPT models`. Gemini/Argon buckets share the
+  Gemini pool; Claude/GPT/3p share the Claude pool. Duplicate same-window Argon
+  rows are not drawn beside a Gemini Models window. Models without a summary
+  bucket no longer open a private `Reported quota` line.
+- When `retrieveUserQuotaSummary` fails but the same identity still has retained
+  summary groups, project those groups even if `groupsObserved` is false. Do not
+  invent official pools when no summary groups exist at all.
+- Hide orchestrator and flash-worker ids from Magpie/Pi model lists and quota
+  member rows, but keep them requestable when the account catalog includes them
+  so Magpie does not 404.
 
 ## 0.16.4 (local candidate, not published)
 

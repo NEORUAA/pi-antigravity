@@ -21,12 +21,55 @@ function start(){
 
 import {createHash}from "node:crypto";
 import {runInNewContext}from "node:vm";
+import {normalizeQuotaModels} from "../src/auth/quota-snapshot.js";
+import {_internal} from "../src/magpie.js";
 const ui=readFileSync("scripts/fixtures/magpie-host/ui-quota.js","utf8"),provenance=JSON.parse(readFileSync("scripts/fixtures/magpie-host/ui-provenance.json","utf8"));assert.equal(createHash("sha256").update(ui).digest("hex"),provenance.extractSHA256);
 const el=(tag,cls="",text="")=>({tag,cls,text,children:[],style:{},classList:{add(){}},append(...v){this.children.push(...v)}});
 const sandbox={el,t:(text,vars={})=>text.replace(/\{(\w+)\}/g,(_,k)=>vars[k]??k),quotaLeft:true,quotaCount:()=>"",capMark:()=>{},intlLang:()=>"en",resetText:()=>"",resetInText:()=>"",runsOutText:()=>"",shortWindow:x=>x,quotaError:x=>x};
 const render=runInNewContext(ui+"\n({accountQuota,familyWindows})",sandbox);
 const visible=(node)=>[node?.text??"",...(node?.children??[]).flatMap(visible)].filter(Boolean);
-const host=start();try{await host.init();const output:any={};for(const tag of ["A","B","C"]){const result=await host.call("check",{provider:"pi-antigravity",...(tag==="A"?{}:{account:"pi-antigravity#"+tag})});output[tag]=result;assert(!result.usage.error);const card=render.accountQuota({account:result.usage},"account");const words=visible(card);const rendered=words.join(" | ");assert(rendered.includes("Gemini Models"));assert(!rendered.includes("Reported quota"));if(tag==="A"){assert(rendered.includes("Claude and GPT"));const windows=render.familyWindows(result.usage.windows);assert.equal(windows.filter(w=>w.window==="5 hours").length,2);assert.equal(windows.filter(w=>w.window==="1 week").length,2);assert.equal(words.filter(w=>w==="5 hours").length,2);assert.equal(words.filter(w=>w==="1 week").length,2);}else{assert(!result.usage.windows.some(w=>w.models?.includes("claude-sonnet-4-6")&&!w.family));assert(!rendered.includes("Claude"));}}
+const host=start();try{await host.init();const output:any={};for(const tag of ["A","B","C"]){const result=await host.call("check",{provider:"pi-antigravity",...(tag==="A"?{}:{account:"pi-antigravity#"+tag})});output[tag]=result;assert(!result.usage.error);const card=render.accountQuota({account:result.usage},"account");const words=visible(card);const rendered=words.join(" | ");assert(rendered.includes("Gemini Models"),tag+": Gemini Models");assert(rendered.includes("Claude and GPT models"),tag+": Claude and GPT models");assert(!rendered.includes("Reported quota"));assert(!rendered.includes("Gemini Argon Models"));const windows=render.familyWindows(result.usage.windows);assert.equal(windows.filter(w=>w.window==="5 hours").length,2,tag+": two 5h windows");assert.equal(windows.filter(w=>w.window==="1 week").length,2,tag+": two weekly windows");assert.equal(words.filter(w=>w==="5 hours").length,2);assert.equal(words.filter(w=>w==="1 week").length,2);assert.equal(new Set(windows.map(w=>w.pool)).size,2);assert(result.usage.windows.every(w=>!w.pool||w.pool==="Gemini Models"||w.pool==="Claude and GPT models"));}
  const bad=render.accountQuota({a:{windows:[],error:"Synthetic quota unavailable"}},"a");assert(visible(bad).join().includes("Synthetic quota unavailable"));
- console.log("PASS actual Magpie host→compact UI: both pools/four windows, partial summary backing values, Unknown, account isolation and unavailable");
+ console.log("PASS actual Magpie host→compact UI: three accounts show Gemini Models + Claude and GPT models, no Reported quota");
 }finally{await host.close();}
+
+const now=Date.now();
+const retained=normalizeQuotaModels({models:{"gemini-3.7-flash-tiered":{quotaInfo:{remainingFraction:0.8}},"claude-sonnet-4-6":{quotaInfo:{remainingFraction:0.4}},"gpt-oss-120b-medium":{quotaInfo:{remainingFraction:0.3}}}},now);
+retained.groupsObserved=false;
+retained.groups=[{displayName:"Gemini Models",description:"",buckets:[{bucketId:"gemini-5h",window:"5h",remainingFraction:0.8,fractionPresent:true,resetTime:new Date(now+3600000).toISOString(),observedAt:now,observationSeq:1,ttlSeconds:7200},{bucketId:"gemini-week",window:"weekly",remainingFraction:0.7,fractionPresent:true,resetTime:new Date(now+86400000).toISOString(),observedAt:now,observationSeq:1,ttlSeconds:7200}]},{displayName:"Claude and GPT Models",description:"",buckets:[{bucketId:"3p-5h",window:"5h",remainingFraction:0.25,fractionPresent:true,resetTime:new Date(now+3600000).toISOString(),observedAt:now,observationSeq:1,ttlSeconds:7200},{bucketId:"3p-weekly",window:"weekly",remainingFraction:0.5,fractionPresent:true,resetTime:new Date(now+86400000).toISOString(),observedAt:now,observationSeq:1,ttlSeconds:7200}]}];
+const retainedView=_internal.usageView({type:"oauth",access:"fixture",refresh:"fixture",expires:now+3600000,email:"retained@example.invalid",quota:retained} as any);
+const retainedCard=visible(render.accountQuota({account:retainedView},"account")).join(" | ");
+assert(retainedCard.includes("Gemini Models"));
+assert(retainedCard.includes("Claude and GPT models"));
+assert(!retainedCard.includes("Reported quota"));
+assert.equal(retainedView.windows.filter(w=>w.pool&&!w.family).length,4);
+console.log("PASS groupsObserved=false still projects retained official summary groups");
+
+const empty=normalizeQuotaModels({models:{"gemini-3.7-flash-tiered":{quotaInfo:{remainingFraction:0.8}}}},now);
+empty.groupsObserved=false;
+empty.groups=[];
+empty.aiCredits=9;
+empty.aiCreditsObserved=true;
+const emptyView=_internal.usageView({type:"oauth",access:"fixture",refresh:"fixture",expires:now+3600000,email:"empty@example.invalid",quota:empty} as any);
+assert.equal(emptyView.windows.length,0);
+assert.equal(emptyView.balance,"9 AI credits");
+assert(!emptyView.error);
+console.log("PASS no summary groups does not invent official pools");
+
+const withSwarm=normalizeQuotaModels({models:{"gemini-3.7-flash-tiered":{quotaInfo:{remainingFraction:1}},"gemini-pro-orchestrator":{quotaInfo:{remainingFraction:1}},"gemini-flash-worker-agy":{quotaInfo:{remainingFraction:1}}}},now);
+const listed=Object.keys(_internal.modelView({type:"oauth",access:"fixture",refresh:"fixture",expires:now+3600000,quota:withSwarm} as any));
+assert(!listed.some(id=>/orchestrat|flash-worker/i.test(id)));
+const {accountSupportsModel,accountModelIds,projectAccountModelIds}=await import("../src/compat/account-catalog.js");
+assert(accountSupportsModel(withSwarm,"gemini-pro-orchestrator"));
+assert(accountSupportsModel(withSwarm,"gemini-flash-worker-agy"));
+assert(projectAccountModelIds(["gemini-pro-orchestrator","gemini-flash-worker-agy"]).some(id=>/orchestrat|flash-worker/i.test(id)));
+assert(accountModelIds(withSwarm).some(id=>/orchestrat|flash-worker/i.test(id)));
+console.log("PASS orchestrator hidden from modelView but remains accountSupportsModel-true");
+
+const argonOnly=normalizeQuotaModels({models:{"gemini-3.7-flash-tiered":{quotaInfo:{remainingFraction:0.9}},"gemini-4-argon-high":{displayName:"Gemini 4 Argon (High)",quotaInfo:{remainingFraction:0.816}}}},now);
+argonOnly.groupsObserved=true;
+argonOnly.groups=[{displayName:"Gemini Argon Models",description:"",buckets:[{bucketId:"gemini-argon-weekly",window:"weekly",remainingFraction:0.9,fractionPresent:true,resetTime:new Date(now+86400000).toISOString(),observedAt:now,observationSeq:1,ttlSeconds:7200}]}];
+const argonView=_internal.usageView({type:"oauth",access:"fixture",refresh:"fixture",expires:now+3600000,email:"argon@example.invalid",quota:argonOnly} as any);
+assert(argonView.windows.some(w=>w.pool==="Gemini Models"&&w.span===604800&&Math.abs(w.used-10)<0.001));
+assert(!argonView.windows.some(w=>/argon/i.test(String(w.pool??""))));
+console.log("PASS Argon-only summary group displays under Gemini Models with real bucket values");

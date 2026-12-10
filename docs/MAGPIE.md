@@ -1,9 +1,9 @@
-# Magpie: native quota and account catalog (0.16.4 local candidate)
+# Magpie: native quota and account catalog (0.16.5 local candidate)
 
 This revision is a **local review candidate**, not yet pushed/released. Current
-GitHub `main` already includes **0.16.3** (`pi-antigravity` provider id); this
-branch is **0.16.4** (Desktop 2.39.0 Hub identity). Do not repeatedly reinstall
-or re-login to work around a not-yet-published fix.
+GitHub `main` already includes **0.16.4** (`pi-antigravity` provider id + Desktop
+Hub identity); this branch is **0.16.5** (official Magpie quota groups). Do not
+repeatedly reinstall or re-login to work around a not-yet-published fix.
 
 ## Install / identify
 
@@ -12,7 +12,7 @@ or re-login to work around a not-yet-published fix.
    extension, not an HTTP API service or standalone executable. No base_url server
    needs to be started. No npm/release artifact is published by this change.
 2. Update/reload the installed package and restart its plugin runtime. Confirm the
-   published manifest on `main` is **0.16.3** (this local review branch is **0.16.4**), `main: ./src/magpie.ts`, with `./server` export. The Magpie/OpenCode provider id is **`pi-antigravity`**; the display name remains Antigravity.
+   published manifest on `main` is **0.16.4** (this local review branch is **0.16.5**), `main: ./src/magpie.ts`, with `./server` export. The Magpie/OpenCode provider id is **`pi-antigravity`**; the display name remains Antigravity.
    This matters: the previous Pi bridge could run chat but discarded usage hooks.
    No particular Magpie menu name or undocumented cache path is assumed here.
 3. Keep the existing Antigravity Google account if valid. Re-login is **not** the
@@ -50,8 +50,9 @@ that still name a legacy tier ID continue to use that tier.
   its UI draws that value. Missing/stale observations remain Unknown; failures
   yield an explicit usage error, never a fabricated 100% remaining.
 - Gemini and Claude/GPT group windows are associated with their actual account
-  models; per-backing observed quota is used when a group summary is unavailable.
-  AI credits are labeled **AI credits**, never cash or a guessed token balance.
+  models under the two official pool labels. Unmatched backing models no longer
+  invent a private Reported quota row. AI credits are labeled **AI credits**,
+  never cash or a guessed token balance.
 - Model projection is ported from pinned c2a `AntigravityPublishedModelIDs`:
   34 public definitions + 10 logical compatibility definitions are **44 accepted
   definitions**, not 44 available models. Public tiers require their raw backing;
@@ -78,6 +79,13 @@ fresh verified consent uses a new epoch, and revoked generations cannot write it
 The journal remains single-writer per plugin runtime, not a distributed database. Native fetch neither reads/writes Pi's account pool nor switches to a different
 Pi account. Pi commands and optional search/URL/image tools remain Pi extensions;
 the old Magpie Pi bridge did not expose Pi commands/tools either.
+
+## 0.16.5 local candidate: official Magpie quota groups
+
+Not published yet. Magpie usage cards keep the two official Desktop-style pools
+only. Summary projection no longer requires `groupsObserved` when retained groups
+are present for the same identity. Orchestrator/flash-worker stay hidden in lists
+without turning account catalog membership into a 404.
 
 ## 0.16.4 local candidate: Desktop 2.39.0 Hub identity
 
@@ -135,10 +143,14 @@ it is **not evidence that live Claude/GPT observations were absent**. Real summa
 groups now carry `pool` and real 5-hour/weekly names, with backing-model members.
 The actual compact UI renders all reported pools/windows. Independently, a partial
 summary no longer suppresses other models' observed quota or Unknown rows.
-The usage card shows only the summary groups, `Gemini Models` and
-`Claude and GPT models`. A model with no summary bucket does not open a
-`Reported quota` line. Orchestrator and flash-worker ids are not published;
-through this plugin they are ordinary generate calls, not the Desktop swarm.
+The usage card shows only the official summary pools, `Gemini Models` and
+`Claude and GPT models` (lowercase "models"). Gemini and Argon buckets share the
+Gemini pool; Claude/GPT/3p share the Claude pool. Retained summary groups still
+render when a refresh leaves `groupsObserved` false. A model with no summary
+bucket does not open a private `Reported quota` line, and accounts with no
+summary groups at all are not given fabricated official percentages. Orchestrator
+and flash-worker ids are hidden from model lists and quota member rows, but stay
+requestable when present in the account catalog.
 
 ## Windows/Bun persistence note
 

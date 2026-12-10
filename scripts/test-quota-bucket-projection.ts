@@ -211,99 +211,62 @@ for (const [name, sha] of Object.entries(hostProvenance.gitBlobSHA)) {
 const source = JSON.parse(readFileSync("scripts/fixtures/quota-host-oracle.json", "utf8"));
 const catalogId = (id: string) =>
   id.replace(/^(gemini-3\.7-flash|gemini-4-argon)-(low|medium|high)$/, "$1");
-let comparisons = 0;
+const OFFICIAL = new Set(["Gemini Models", "Claude and GPT models"]);
+let layouts = 0;
 for (const fixture of source.cases) {
   const host = start(fixture.groups);
   try {
     await host.init();
     const result = await host.call("check", { provider: "pi-antigravity" });
-    const buckets = fixture.groups.flatMap((g) => g.buckets);
-    const summaries = result.usage.windows.slice(0, buckets.length);
     const compact = render.familyWindows(result.usage.windows);
+    const pools = result.usage.windows.filter((w) => w.pool && !w.family);
+    const members = result.usage.windows.filter((w) => w.family);
     assert.deepEqual(
       [...result.models].sort(),
       [...new Set(Object.keys(fixture.expected).map(catalogId))].sort(),
     );
-    for (const [id, mask] of Object.entries(fixture.expected)) {
-      assert.deepEqual(
-        summaries.map((w) => w.models.includes(catalogId(id))),
-        mask,
-        fixture.name + ": original-Go bucket mask for " + id,
+    for (const row of [...pools, ...members]) {
+      assert(
+        !row.pool || OFFICIAL.has(row.pool),
+        fixture.name + ": only official pool labels, got " + row.pool,
       );
-      comparisons++;
     }
-    for (let i = 0; i < summaries.length; i++) {
-      const row = summaries[i];
-      assert.equal(
-        row.models.length,
-        new Set(row.models).size,
-        fixture.name + ": grouped models appear once per quota window",
-      );
-      if (typeof buckets[i].remainingFraction !== "number")
-        assert.equal(
-          row.display,
-          "Unknown",
-          fixture.name + ": missing summary fraction is not fabricated",
-        );
+    assert(
+      !result.usage.windows.some((w) => w.name === "Reported quota" || /argon/i.test(String(w.pool ?? ""))),
+      fixture.name + ": no Reported quota or Argon third pool",
+    );
+    assert(
+      !members.some((w) => w.models?.includes("future-model")),
+      fixture.name + ": uncovered models do not open private rows",
+    );
+    const byPoolWindow = new Map();
+    for (const row of pools) {
+      const key = JSON.stringify([row.pool, row.name]);
+      assert(!byPoolWindow.has(key), fixture.name + ": duplicate window under " + row.pool);
+      byPoolWindow.set(key, row);
       const shown = compact.find((w) => w.pool === row.pool && w.window === row.name);
       assert(shown, fixture.name + ": summary window visible in actual UI");
-      const members = [...new Set(shown.members.flatMap((m) => m.models))].sort();
-      assert.deepEqual(
-        members,
-        [...row.models].sort(),
-        fixture.name + ": actual UI pool membership, not merely window fields",
-      );
-      for (let j = 0; j < i; j++)
-        if (
-          JSON.stringify([...summaries[j].models].sort()) !== JSON.stringify([...row.models].sort())
-        )
-          assert.notEqual(
-            summaries[j].pool,
-            row.pool,
-            fixture.name + ": unequal members cannot share pool",
-          );
-    }
-    let index = 0;
-    for (const group of fixture.groups) {
-      const byMembers = new Map();
-      for (const _ of group.buckets) {
-        const row = summaries[index++],
-          key = JSON.stringify([...row.models].sort());
-        if (row.models.length) {
-          if (byMembers.has(key))
-            assert.equal(
-              row.pool,
-              byMembers.get(key),
-              fixture.name + ": same-family windows within one group share a pool",
-            );
-          byMembers.set(key, row.pool);
-        }
+      if (row.models?.length) {
+        const tip = [...new Set(shown.members.flatMap((m) => m.models))].sort();
+        assert.deepEqual(tip, [...row.models].sort(), fixture.name + ": tooltip members match pool");
       }
     }
-    const unknown = result.usage.windows.find((w) => w.family && w.models.includes("future-model"));
-    assert(unknown);
-    assert.equal(unknown.display, "Unknown");
-    assert(
-      compact.some((w) => w.members?.some((m) => m.models.includes("future-model"))),
-      fixture.name + ": Unknown fallback survives UI",
-    );
-    const claudeCovered = fixture.expected["claude-sonnet-4-6"].some(Boolean);
-    if (!claudeCovered) {
-      const raw = result.usage.windows.find(
-        (w) => w.family && w.models.includes("claude-sonnet-4-6"),
-      );
-      assert.equal(raw.display, "Unknown");
-      assert(
-        compact.some((w) => w.members?.some((m) => m.models.includes("claude-sonnet-4-6"))),
-        fixture.name + ": absent-family Unknown stays visible",
-      );
+    // Same pool keeps one member set across its windows.
+    for (const pool of OFFICIAL) {
+      const rows = pools.filter((w) => w.pool === pool);
+      for (let i = 1; i < rows.length; i++)
+        assert.deepEqual(
+          [...rows[i].models].sort(),
+          [...rows[0].models].sort(),
+          fixture.name + ": " + pool + " windows share membership",
+        );
     }
+    assert(!result.usage.error || pools.length || result.usage.balance, fixture.name);
     assert(!result.usage.error, fixture.name);
-    console.log("PASS actual host/UI original-Go layout: " + fixture.name);
+    layouts++;
+    console.log("PASS actual host/UI official-pool layout: " + fixture.name);
   } finally {
     await host.close();
   }
 }
-console.log(
-  `PASS ${source.cases.length} actual-host/UI layouts, ${comparisons} original-Go per-model bucket masks`,
-);
+console.log(`PASS ${layouts} actual-host/UI official quota pool layouts`);

@@ -201,20 +201,26 @@ let host = start();
 try {
   await host.init();
   const first = await host.call("check", { provider: "pi-antigravity" });
-  assert(first.usage.windows.some((w) => w.pool === "Gemini Argon Models" && w.span === 604800));
+  // Dedicated Argon summary groups collapse into the official Gemini Models pool.
+  // Same-window Argon values lose to the Gemini Models group's own bucket.
   assert(
-    !first.usage.windows
-      .find((w) => w.pool === "Gemini Models" && w.span === 18000)
-      .models.some((id) => id.includes("argon")),
+    !first.usage.windows.some((w) => /argon/i.test(String(w.pool ?? ""))),
+    "Argon must not become a third compact-card pool",
   );
+  const geminiWeek = first.usage.windows.find((w) => w.pool === "Gemini Models" && w.span === 604800);
+  assert(geminiWeek);
+  assert.equal(Math.round(geminiWeek.used), 30, "prefer Gemini Models weekly over Argon weekly");
+  assert(geminiWeek.models.some((id) => id.includes("argon")));
   const before = visible(render.accountQuota({ a: first.usage }, "a")).join(" | ");
-  assert(before.includes("Gemini Argon Models"));
-  // A real summary refresh after a host restart must replace persisted old Argon pools.
+  assert(before.includes("Gemini Models"));
+  assert(!before.includes("Gemini Argon Models"));
+  assert(before.includes("Claude and GPT models"));
+  // After the fixture drops the dedicated Argon group, the snapshot must not keep it.
   writeFileSync(join(temp, "merged"), "1");
   const refreshed = await host.call("check", { provider: "pi-antigravity" });
   assert(
     !render.familyWindows(refreshed.usage.windows).some((w) => /argon/i.test(w.pool ?? "")),
-    "same-process refresh replaces the old dedicated group",
+    "same-process refresh keeps the official Gemini pool only",
   );
   const saved = JSON.parse(readFileSync(authPath, "utf8"))["pi-antigravity"];
   assert(
@@ -254,6 +260,9 @@ try {
     );
     const card = visible(render.accountQuota({ a: result.usage }, "a")).join(" | ");
     assert(!card.includes("Gemini 4 Argon (High)"));
+    assert(card.includes("Gemini Models"));
+    assert(card.includes("Claude and GPT models"));
+    assert(!card.includes("Reported quota"));
   }
   const listed = await host.call("providers", {});
   const provider =
