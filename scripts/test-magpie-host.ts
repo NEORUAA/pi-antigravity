@@ -181,7 +181,7 @@ try {
  assert.equal(validationError.status, "PERMISSION_DENIED");
  assert.match(validationError.message, /Verify your Google account before continuing/);
  assert(validationError.details.some(detail => detail.reason === "VALIDATION_REQUIRED"));
- assert.doesNotMatch(textOf(validation), /fixture-verification-url/);
+ assert.match(validationError.message, /Open this link in a browser signed in to the same Google account to verify: https:\/\/accounts\.google\.com\/verify\?token=fixture-verification-url/);
  const sentTos = await host.call("fetch", {
   ...effortRequest("gemini-4-neon", "low", "pi-antigravity#N"),
   body: fetchRequest("fixture-tos-violation").body,

@@ -45,7 +45,7 @@ import {
   modelQuotaFamily,
   type QuotaSnapshot,
 } from "./auth/quota-snapshot.js";
-import { safeError, stripValidationUrls } from "./utils/security.js";
+import { extractAppealUrl, extractValidationUrl, safeError, storedValidationUrl, withErrorLink, withValidationLink } from "./utils/security.js";
 import { cleanText } from "./utils/text.js";
 import { isCreditsEnabled } from "./utils/credits.js";
 import { isRecord } from "./utils/util.js";
@@ -183,7 +183,9 @@ function redactUpstreamText(value: string, credentials?: AntigravityOAuthCredent
   ];
   for (const secret of secrets) if (secret) value = value.replaceAll(secret, "[redacted]");
   const normalized = cleanText(value, value.length) ?? "";
-  return cleanText(stripValidationUrls(safeError(normalized)), 2048) ?? "";
+  // User-facing Magpie errors keep a link the upstream error included.
+  // Doctor output and stored diagnostics still strip verification links.
+  return cleanText(safeError(normalized), 2048) ?? "";
 }
 
 function nativeUpstreamError(
@@ -222,6 +224,15 @@ function nativeUpstreamError(
     !/verify your account|account verification required/i.test(message)
   )
     message = message ? `${message}\n${verificationMessage}` : verificationMessage;
+  const verifyUrl =
+    extractValidationUrl(error.body) ??
+    (block === "VALIDATION_REQUIRED"
+      ? storedValidationUrl(credentials?.identity?.ineligibleTiers)
+      : undefined);
+  if (verifyUrl) message = withValidationLink(message, verifyUrl);
+  const appealUrl = extractAppealUrl(error.body);
+  if (appealUrl)
+    message = withErrorLink(message, "Submit an appeal to restore access:", appealUrl);
   if (
     error.status === 503 &&
     quotaSignal(error.status, error.body)?.kind === "capacity" &&
@@ -384,16 +395,23 @@ function accountBlockResponse(
 ): Response | undefined {
   const blocked = activeBlockedReason(health);
   if (blocked) {
+    const verifyUrl = storedValidationUrl(c.identity?.ineligibleTiers);
     const fallback =
       blocked === "VALIDATION_REQUIRED"
-        ? localError(403, verificationMessage, "VALIDATION_REQUIRED")
+        ? localError(
+            403,
+            withValidationLink(verificationMessage, verifyUrl),
+            "VALIDATION_REQUIRED",
+          )
         : blocked === "TOS_VIOLATION"
           ? localError(403, restrictedMessage, "TOS_VIOLATION")
           : localError(403, "Google Antigravity access is restricted for this account.");
-    return Response.json(
-      { error: cachedFailure(lease, c, `account:${blocked}:${runtime}`) ?? fallback },
-      { status: 403 },
-    );
+    const cached = cachedFailure(lease, c, `account:${blocked}:${runtime}`);
+    const error =
+      cached && blocked === "VALIDATION_REQUIRED"
+        ? { ...cached, message: withValidationLink(cached.message, verifyUrl) }
+        : (cached ?? fallback);
+    return Response.json({ error }, { status: 403 });
   }
   if (c.quota?.forbidden)
     return Response.json(
@@ -481,12 +499,13 @@ function usageView(c: AntigravityOAuthCredentials) {
     error?: string;
     windows: Array<Record<string, unknown>>;
   } = { user: c.email, plan: c.identity?.paidTier?.id ?? c.identity?.currentTier?.id, windows: [] };
+  const verifyUrl = storedValidationUrl(c.identity?.ineligibleTiers);
   if (!q) {
-    out.error = "Quota data unavailable";
+    out.error = withValidationLink("Quota data unavailable", verifyUrl);
     return out;
   }
   if (q.forbidden) {
-    out.error = "Quota access denied";
+    out.error = withValidationLink("Quota access denied", verifyUrl);
     return out;
   }
   if (q.aiCreditsObserved && typeof q.aiCredits === "number" && Number.isFinite(q.aiCredits))
@@ -613,6 +632,13 @@ function usageView(c: AntigravityOAuthCredentials) {
         resetsAt: m?.resetTime || undefined,
       });
     }
+  }
+  if (verifyUrl) {
+    out.windows.push({
+      name: "Verify your account",
+      display: verifyUrl,
+      aside: true,
+    });
   }
   if (!out.windows.length && !out.balance) out.error = "Quota data unavailable";
   return out;
