@@ -137,5 +137,59 @@ try {
       assert.equal(Object.keys(loadAccountStore().accounts).length,0);
     } finally { process.env.PI_CODING_AGENT_DIR=oldDir; }
   });
+  await test("empty successful summary continues to later hosts; first summary with buckets wins", async () => {
+    const official = [
+      { displayName: "Gemini Models", buckets: [{ bucketId: "gemini-5h", window: "5h", remainingFraction: 0.8, resetTime: "2026-11-22T11:00:00Z" }, { bucketId: "gemini-weekly", window: "weekly", remainingFraction: 0.7, resetTime: "2026-11-23T09:00:00Z" }] },
+      { displayName: "Claude and GPT models", buckets: [{ bucketId: "3p-5h", window: "5h", remainingFraction: 0.25, resetTime: "2026-11-22T11:00:00Z" }, { bucketId: "3p-weekly", window: "weekly", remainingFraction: 0.5, resetTime: "2026-11-23T09:00:00Z" }] },
+    ];
+    for (const [label, first] of [["empty groups", { groups: [] }], ["missing groups", {}], ["groups without buckets", { groups: [{ displayName: "Gemini Models", buckets: [] }] }]] as const) {
+      const hosts: string[] = [];
+      globalThis.fetch = (async (url) => {
+        const address = String(url);
+        if (!address.endsWith("retrieveUserQuotaSummary")) return defaults(address);
+        const origin = new URL(address).origin;
+        hosts.push(origin);
+        return origin === SANDBOX ? json(first) : origin === DAILY ? json({ groups: official }) : json({ groups: [{ displayName: "later", buckets: [{ bucketId: "gemini-5h", window: "5h", remainingFraction: 0.1 }] }] });
+      }) as typeof fetch;
+      const q = await fetchQuotaSnapshot("fixture", "project", { now: () => now });
+      assert.deepEqual(hosts, [SANDBOX, DAILY], label + ": sandbox empty success must not stop daily");
+      assert.deepEqual(q.groups.map((g) => g.displayName), ["Gemini Models", "Claude and GPT models"], label);
+      assert.deepEqual(q.groups.flatMap((g) => g.buckets.map((b) => b.remainingFraction)), [0.8, 0.7, 0.25, 0.5], label);
+      assert.equal(q.groupsObserved, true);
+      assert.ok(!q.warnings.includes("quota_summary_incomplete"), label + ": later usable summary is complete");
+    }
+  });
+  await test("empty successful summaries on every host keep retained groups and timestamps", async () => {
+    globalThis.fetch = (async (url) => defaults(String(url))) as typeof fetch;
+    const old = await fetchQuotaSnapshot("fixture", "project", { now: () => now });
+    assert.ok(old.groups.length > 0 && old.groupsMeta);
+    for (const body of [{ groups: [] }, {}, { groups: [{ displayName: "Gemini Models", buckets: [] }] }]) {
+      const hosts: string[] = [];
+      globalThis.fetch = (async (url) => {
+        const address = String(url);
+        if (!address.endsWith("retrieveUserQuotaSummary")) return defaults(address);
+        hosts.push(new URL(address).origin);
+        return json(body);
+      }) as typeof fetch;
+      const q = await fetchQuotaSnapshot("fixture", "project", { now: () => now + 5000, previous: old });
+      assert.deepEqual(hosts, [SANDBOX, DAILY, PRODUCTION]);
+      assert.deepEqual(q.groups, old.groups);
+      assert.deepEqual(q.groupsMeta, old.groupsMeta);
+      assert.ok(q.warnings.includes("quota_summary_incomplete"));
+    }
+  });
+  await test("no summary groups on any host and no retained groups does not invent groups", async () => {
+    const hosts: string[] = [];
+    globalThis.fetch = (async (url) => {
+      const address = String(url);
+      if (!address.endsWith("retrieveUserQuotaSummary")) return defaults(address);
+      hosts.push(new URL(address).origin);
+      return json({ groups: [] });
+    }) as typeof fetch;
+    const q = await fetchQuotaSnapshot("fixture", "project", { now: () => now });
+    assert.deepEqual(hosts, [SANDBOX, DAILY, PRODUCTION]);
+    assert.deepEqual(q.groups, []);
+    assert.equal(q.groupsMeta, undefined);
+  });
   mock.assertNoPendingInterceptors(); console.log(`PASS ${passed} one-shot Sync groups`);
 } finally { globalThis.fetch=savedFetch;setGlobalDispatcher(savedDispatcher);await mock.close(); }

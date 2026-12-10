@@ -141,14 +141,19 @@ The user's later observation (multi-family usage page works, compact provider
 card shows only Gemini) is consistent with Magpie's non-pool `slice(0,2)` branch;
 it is **not evidence that live Claude/GPT observations were absent**. Real summary
 groups now carry `pool` and real 5-hour/weekly names, with backing-model members.
-The actual compact UI renders all reported pools/windows. Independently, a partial
-summary no longer suppresses other models' observed quota or Unknown rows.
 The usage card shows only the official summary pools, `Gemini Models` and
 `Claude and GPT models` (lowercase "models"). Gemini and Argon buckets share the
-Gemini pool; Claude/GPT/3p share the Claude pool. Retained summary groups still
-render when a refresh leaves `groupsObserved` false. A model with no summary
-bucket does not open a private `Reported quota` line, and accounts with no
-summary groups at all are not given fabricated official percentages. Orchestrator
+Gemini pool; Claude/GPT/3p share the Claude pool. Per-model observed quota rows
+matched to an official pool are tooltip members only. A partial summary no
+longer adds other models' observed quota or Unknown rows as separate lines, and
+a model with no summary bucket does not open a private `Reported quota` line.
+Retained summary groups still render when a refresh leaves `groupsObserved`
+false. A `retrieveUserQuotaSummary` response that succeeds with no buckets is
+not an authoritative empty summary: retained same-identity groups are kept and
+the next summary host (sandbox, daily, production) is tried, stopping at the
+first response that has buckets. Accounts with no summary groups at all are
+shown with credits only and are not given fabricated official percentages.
+Orchestrator
 and flash-worker ids are hidden from model lists and quota member rows, but stay
 requestable when present in the account catalog.
 

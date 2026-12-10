@@ -73,3 +73,54 @@ const argonView=_internal.usageView({type:"oauth",access:"fixture",refresh:"fixt
 assert(argonView.windows.some(w=>w.pool==="Gemini Models"&&w.span===604800&&Math.abs(w.used-10)<0.001));
 assert(!argonView.windows.some(w=>/argon/i.test(String(w.pool??""))));
 console.log("PASS Argon-only summary group displays under Gemini Models with real bucket values");
+
+// Acquisition → card: an earlier summary host that answers 200 without buckets
+// must not hide the official groups a later host returns.
+{
+  const { fetchQuotaSnapshot } = await import("../src/auth/quota-snapshot.js");
+  const { SANDBOX } = await import("../src/compat/profile.js");
+  const saved = globalThis.fetch;
+  const reset5h = new Date(now + 3600000).toISOString(), resetWeek = new Date(now + 86400000).toISOString();
+  const official = [
+    { displayName: "Gemini Models", buckets: [{ bucketId: "gemini-5h", window: "5h", remainingFraction: 0.8, resetTime: reset5h }, { bucketId: "gemini-weekly", window: "weekly", remainingFraction: 0.7, resetTime: resetWeek }] },
+    { displayName: "Claude and GPT models", buckets: [{ bucketId: "3p-5h", window: "5h", remainingFraction: 0.25, resetTime: reset5h }, { bucketId: "3p-weekly", window: "weekly", remainingFraction: 0.5, resetTime: resetWeek }] },
+  ];
+  const models = { models: { "gemini-3.7-flash-tiered": { quotaInfo: { remainingFraction: 0.8 } }, "claude-sonnet-4-6": { quotaInfo: { remainingFraction: 0.4 } }, "gpt-oss-120b-medium": { quotaInfo: { remainingFraction: 0.3 } } } };
+  const serve = (summary: (origin: string) => unknown) => {
+    globalThis.fetch = (async (url: string | URL) => {
+      const address = String(url);
+      if (address.endsWith("fetchAvailableModels")) return Response.json(models);
+      if (address.endsWith("retrieveUserQuotaSummary")) return Response.json(summary(new URL(address).origin));
+      return Response.json({ paidTier: { availableCredits: [{ creditAmount: "7" }] } });
+    }) as typeof fetch;
+  };
+  const cred = (quota: unknown) => ({ type: "oauth", access: "fixture", refresh: "fixture", expires: now + 3600000, email: "fallback@example.invalid", quota }) as any;
+  try {
+    serve((origin) => (origin === SANDBOX ? { groups: [] } : { groups: official }));
+    const fresh = await fetchQuotaSnapshot("fixture", "project");
+    const freshView = _internal.usageView(cred(fresh));
+    const freshCard = visible(render.accountQuota({ account: freshView }, "account")).join(" | ");
+    assert(freshCard.includes("Gemini Models"), "fallback card: Gemini Models");
+    assert(freshCard.includes("Claude and GPT models"), "fallback card: Claude and GPT models");
+    assert.equal(new Set(freshView.windows.filter((w: any) => w.pool && !w.family).map((w: any) => w.pool)).size, 2);
+    assert.equal(freshView.windows.filter((w: any) => w.pool && !w.family).length, 4);
+    console.log("PASS sandbox empty-success summary falls through to later host with both official groups");
+
+    serve(() => ({ groups: [] }));
+    const retainedAfterEmpty = await fetchQuotaSnapshot("fixture", "project", { previous: fresh });
+    const retainedCard2 = visible(render.accountQuota({ account: _internal.usageView(cred(retainedAfterEmpty)) }, "account")).join(" | ");
+    assert(retainedCard2.includes("Gemini Models") && retainedCard2.includes("Claude and GPT models"));
+    console.log("PASS all-host empty-success summaries keep retained official groups on the card");
+
+    const never = await fetchQuotaSnapshot("fixture", "project");
+    const neverView = _internal.usageView(cred(never));
+    assert.deepEqual(never.groups, []);
+    assert.equal(neverView.windows.length, 0);
+    assert.equal(neverView.balance, "7 AI credits");
+    const neverCard = visible(render.accountQuota({ account: neverView }, "account")).join(" | ");
+    assert(!neverCard.includes("Gemini Models") && !neverCard.includes("Claude and GPT models"));
+    console.log("PASS no summary groups anywhere and none retained: credits only, no invented official pools");
+  } finally {
+    globalThis.fetch = saved;
+  }
+}

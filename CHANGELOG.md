@@ -8,6 +8,9 @@
 - When `retrieveUserQuotaSummary` fails but the same identity still has retained
   summary groups, project those groups even if `groupsObserved` is false. Do not
   invent official pools when no summary groups exist at all.
+- A successful `retrieveUserQuotaSummary` response with no buckets no longer
+  stops the sandbox/daily/production summary fallback and never replaces
+  retained same-identity groups. The first response that has buckets wins.
 - Hide orchestrator and flash-worker ids from Magpie/Pi model lists and quota
   member rows, but keep them requestable when the account catalog includes them
   so Magpie does not 404.
