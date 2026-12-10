@@ -135,8 +135,10 @@ it is **not evidence that live Claude/GPT observations were absent**. Real summa
 groups now carry `pool` and real 5-hour/weekly names, with backing-model members.
 The actual compact UI renders all reported pools/windows. Independently, a partial
 summary no longer suppresses other models' observed quota or Unknown rows.
-An uncovered backing model gets its own exact-backing pool plus detail member;
-this is not a fabricated family allowance, weekly/5-hour window, or entitlement.
+The usage card shows only the summary groups, `Gemini Models` and
+`Claude and GPT models`. A model with no summary bucket does not open a
+`Reported quota` line. Orchestrator and flash-worker ids are not published;
+through this plugin they are ordinary generate calls, not the Desktop swarm.
 
 ## Windows/Bun persistence note
 

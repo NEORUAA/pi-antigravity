@@ -1,3 +1,11 @@
+## 0.16.5 (local candidate, not published)
+
+- Show only the official quota summary groups on the Magpie usage card:
+  `Gemini Models` and `Claude and GPT models`. Models without a summary bucket
+  no longer open a private `Reported quota` line.
+- Do not publish orchestrator or flash-worker model ids. Through this plugin
+  they are ordinary generate calls, not the Desktop swarm.
+
 ## 0.16.4 (local candidate, not published)
 
 - Match the default Hub User-Agent to the local Antigravity Desktop 2.39.0

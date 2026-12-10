@@ -541,6 +541,7 @@ function usageView(c: AntigravityOAuthCredentials) {
         ? codexModelBaseName(m?.displayName ?? "") || models[0]
         : m?.displayName || wire;
     const matched = pools.get(wire);
+    if (!matched?.length) continue;
     const known =
       m?.fractionPresent &&
       typeof m.remainingFraction === "number" &&
@@ -553,18 +554,17 @@ function usageView(c: AntigravityOAuthCredentials) {
         : /^gpt/i.test(wire)
           ? "GPT"
           : wire;
-    for (const pool of matched ?? [allocatePool(name)]) {
+    for (const pool of matched) {
       out.windows.push({
-        name: matched ? name : "Reported quota",
+        name,
         pool,
-        ...(matched ? { family } : {}),
+        family,
         models,
         ...(known
           ? { used: (1 - Math.max(0, Math.min(1, m.remainingFraction!))) * 100 }
           : { display: "Unknown" }),
         resetsAt: m?.resetTime || undefined,
       });
-      if (!matched) out.windows.push({ ...out.windows.at(-1)!, name, family });
     }
   }
   if (!out.windows.length && !out.balance) out.error = "Quota data unavailable";

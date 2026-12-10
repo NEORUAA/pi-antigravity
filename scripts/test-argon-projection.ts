@@ -248,19 +248,10 @@ try {
       Math.abs(argon.used - 18.4) < 0.001,
       "actual per-model detail remains intact, not replaced by group percentage",
     );
-    const future = result.usage.windows.find(
-      (w) => w.models?.includes("future-model") && !w.family,
+    assert(
+      !result.usage.windows.some((w) => w.name === "Reported quota" || w.pool === "future-model"),
+      "uncovered models do not open a private quota pool",
     );
-    assert(future);
-    assert.equal(future.name, "Reported quota");
-    if (tag !== "A") {
-      const claude = result.usage.windows.find(
-        (w) => w.models?.includes("claude-sonnet-4-6") && !w.family,
-      );
-      assert(claude);
-      if (tag === "C") assert.equal(claude.display, "Unknown");
-      else assert.equal(Math.round(claude.used), 60);
-    }
     const card = visible(render.accountQuota({ a: result.usage }, "a")).join(" | ");
     assert(!card.includes("Gemini 4 Argon (High)"));
   }

@@ -40,6 +40,8 @@ export function projectAccountModelIds(raw: readonly string[], admin = false): s
       name === "gemini-4-argon" ||
       ["chat_20706", "chat_23310"].includes(name) ||
       name.startsWith("tab_") ||
+      name.includes("orchestrat") ||
+      name.includes("flash-worker") ||
       retired.has(name)
     )
       continue;
