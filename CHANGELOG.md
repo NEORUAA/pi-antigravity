@@ -14,6 +14,10 @@
 - Hide orchestrator and flash-worker ids from Magpie/Pi model lists and quota
   member rows, but keep them requestable when the account catalog includes them
   so Magpie does not 404.
+- Keep a safe verification or appeal link beside Magpie-facing errors. When the
+  account still stores a Google verification URL, add a text-only quota row named
+  `Verify your account` after the official windows, so the quota bars stay visible.
+  Magpie renders that row as plain text, not a clickable anchor.
 
 ## 0.16.4 (local candidate, not published)
 
