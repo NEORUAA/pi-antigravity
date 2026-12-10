@@ -27,7 +27,7 @@ globalThis.fetch=async(input,init={})=>{
  if(method==="retrieveUserQuotaSummary"){
  const bucket=(id,fraction)=>({bucketId:id,window:"5h",remainingFraction:fraction,resetTime:new Date(Date.now()+3600000).toISOString()});
  const argon=process.env.MAGPIE_FIXTURE_ARGON && !fs.existsSync(process.env.MAGPIE_FIXTURE_ARGON);
- return json({groups:[...(argon?[{displayName:"Gemini Argon Models",buckets:[{...bucket("gemini-argon-weekly",0.9),window:"weekly"}]}]:[]),{displayName:"Gemini Models",buckets:[bucket("gemini",1),{...bucket("gemini-week",0.7),window:"weekly"}]},...(t==="A"?[{displayName:"Claude and GPT Models",buckets:[bucket("3p-5h",0.25),{...bucket("3p-weekly",0.5),window:"weekly"}]}]:[])]});
+ return json({groups:[...(argon?[{displayName:"Gemini Argon Models",buckets:[{...bucket("gemini-argon-weekly",0.9),window:"weekly"}]}]:[]),{displayName:"Gemini Models",buckets:[bucket("gemini",1),{...bucket("gemini-week",0.7),window:"weekly"}]},{displayName:"Claude and GPT Models",buckets:[bucket("3p-5h",0.25),{...bucket("3p-weekly",0.5),window:"weekly"}]}]});
  }
  if(["generateContent","streamGenerateContent"].includes(method)) {
  const event={response:{candidates:[{content:{role:"model",parts:[scenario.includes("fixture-tool")?{functionCall:{name:payload.request.tools[0].functionDeclarations[0].name,args:{value:1}}}:{text:"fixture"}]},finishReason:"STOP"}]}};

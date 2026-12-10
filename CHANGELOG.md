@@ -1,3 +1,24 @@
+## 0.16.5 (local candidate, not published)
+
+- Show only the official quota summary groups on the Magpie usage card:
+  `Gemini Models` and `Claude and GPT models`. Gemini/Argon buckets share the
+  Gemini pool; Claude/GPT/3p share the Claude pool. Duplicate same-window Argon
+  rows are not drawn beside a Gemini Models window. Models without a summary
+  bucket no longer open a private `Reported quota` line.
+- When `retrieveUserQuotaSummary` fails but the same identity still has retained
+  summary groups, project those groups even if `groupsObserved` is false. Do not
+  invent official pools when no summary groups exist at all.
+- A successful `retrieveUserQuotaSummary` response with no buckets no longer
+  stops the sandbox/daily/production summary fallback and never replaces
+  retained same-identity groups. The first response that has buckets wins.
+- Hide orchestrator and flash-worker ids from Magpie/Pi model lists and quota
+  member rows, but keep them requestable when the account catalog includes them
+  so Magpie does not 404.
+- Keep a safe verification or appeal link beside Magpie-facing errors. When the
+  account still stores a Google verification URL, add a text-only quota row named
+  `Verify your account` after the official windows, so the quota bars stay visible.
+  Magpie renders that row as plain text, not a clickable anchor.
+
 ## 0.16.4 (local candidate, not published)
 
 - Match the default Hub User-Agent to the local Antigravity Desktop 2.39.0

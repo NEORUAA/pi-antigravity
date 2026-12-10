@@ -50,7 +50,7 @@ try {
  assert.deepEqual(b.models,["claude-sonnet-4-6"]);assert.equal(b.usage.windows[0].used,100);
  console.log("PASS account isolation: separate model sets and zero-remaining quota");
  const u=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#U"});
- assert.equal(u.windows.length,2,"one exact backing pool plus its model detail; no inferred family window");assert.equal(u.windows.filter(w=>w.pool&&!w.family).length,1);assert.equal(u.windows.filter(w=>w.family).length,1);assert.equal(u.windows[0].used,null);assert.equal(u.windows[0].display,"Unknown");
+ assert.equal(u.windows.length,0,"no summary groups means no fabricated Reported quota rows");assert.equal(u.balance,"12 AI credits");assert(!u.error);
  const e=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#E"});
  assert.equal(e.windows.length,0); // An observed credit balance is not a fabricated quota.
  const invalid=await host.call("usage",{provider:"pi-antigravity",account:"pi-antigravity#I"});assert(invalid.error);assert.equal(invalid.windows.length,0);
@@ -181,7 +181,7 @@ try {
  assert.equal(validationError.status, "PERMISSION_DENIED");
  assert.match(validationError.message, /Verify your Google account before continuing/);
  assert(validationError.details.some(detail => detail.reason === "VALIDATION_REQUIRED"));
- assert.doesNotMatch(textOf(validation), /fixture-verification-url/);
+ assert.match(validationError.message, /Open this link in a browser signed in to the same Google account to verify: https:\/\/accounts\.google\.com\/verify\?token=fixture-verification-url/);
  const sentTos = await host.call("fetch", {
   ...effortRequest("gemini-4-neon", "low", "pi-antigravity#N"),
   body: fetchRequest("fixture-tos-violation").body,

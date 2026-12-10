@@ -95,7 +95,9 @@ export async function refreshAntigravityModels(
     const observed = context.allowNetwork
       ? await observeAccount(current, context.signal, Boolean(context.force))
       : current;
-    const ids = observed.quota ? accountModelIds(observed.quota) : [];
+    const ids = (observed.quota ? accountModelIds(observed.quota) : []).filter(
+      (id) => !/orchestrat|flash-worker/i.test(id),
+    );
     const template = ANTIGRAVITY_MODELS[0];
     const models = ids.map((id) => {
       const known = ANTIGRAVITY_MODELS.find((m) => m.id === id);

@@ -290,6 +290,7 @@ export async function fetchQuotaSnapshot(
   // and empty summaries must not wash an old known-zero fact into a new timestamp.
   snapshot.groups = previous?.groups ?? [];
   snapshot.groupsMeta = previous?.groupsMeta;
+  let summaryWithBuckets = false;
   for (const base of bases) {
     options.signal?.throwIfAborted();
     const observedAt = now();
@@ -303,9 +304,10 @@ export async function fetchQuotaSnapshot(
       );
       if (!isRecord(result)) throw new Error("Invalid quota summary response");
       snapshot.groupsObserved = true;
-      if (Array.isArray(result.groups) && result.groups.length > 0) {
-        const seq = (previous?.groupsMeta?.appliedSeq ?? 0) + 1;
-        snapshot.groups = result.groups.filter(isRecord).map((group) => ({
+      const seq = (previous?.groupsMeta?.appliedSeq ?? 0) + 1;
+      const groups = (Array.isArray(result.groups) ? result.groups : [])
+        .filter(isRecord)
+        .map((group) => ({
           displayName: text(group.displayName),
           description: text(group.description),
           buckets: (Array.isArray(group.buckets) ? group.buckets : [])
@@ -322,15 +324,23 @@ export async function fetchQuotaSnapshot(
               ttlSeconds: 7200,
             })),
         }));
+      if (groups.some((group) => group.buckets.length > 0)) {
+        snapshot.groups = groups;
         snapshot.groupsMeta = { appliedSeq: seq, observedAt, summaryIntegrity: true };
-      } else snapshot.warnings.push("quota_summary_incomplete");
-      break;
+        summaryWithBuckets = true;
+        break;
+      }
+      // A 200 summary without any bucket carries no quota fact. It is not an
+      // authoritative empty replacement: keep retained groups and ask the next
+      // host, which may return the official summary groups.
     } catch (error) {
       options.signal?.throwIfAborted();
       const code = status(error);
       if (code >= 400 && code < 500 && ![403, 404, 429].includes(code)) break;
     }
   }
+  if (snapshot.groupsObserved && !summaryWithBuckets)
+    snapshot.warnings.push("quota_summary_incomplete");
   if (!snapshot.groupsObserved) snapshot.warnings.push("quota_summary_unavailable");
   try {
     const result = await postControl(

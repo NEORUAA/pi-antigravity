@@ -251,6 +251,63 @@ export function extractValidationUrl(text: string): string | undefined {
   return match ? safeValidationUrl(match[0].replace(/[),.;]+$/, "")) : undefined;
 }
 
+/** Accept an https link from an upstream error, never credentials in the URL. */
+export function safeErrorLink(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.length === 0 || value.length > 2048 || /\s/.test(value))
+    return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" || url.username || url.password) return undefined;
+  return url.toString();
+}
+
+/** Pull an appeal link from a Google error body. */
+export function extractAppealUrl(text: string): string | undefined {
+  try {
+    const parsed = JSON.parse(text) as { error?: { details?: unknown } };
+    const details = parsed.error?.details;
+    if (Array.isArray(details)) {
+      for (const detail of details) {
+        if (!isRecord(detail) || !isRecord(detail.metadata)) continue;
+        const safe = safeErrorLink(detail.metadata.appeal_url) ?? safeErrorLink(detail.metadata.appealUrl);
+        if (safe) return safe;
+      }
+    }
+  } catch {
+    // not JSON
+  }
+  return undefined;
+}
+
+/** Read the Google verification link stored on an ineligible tier, if it is safe. */
+export function storedValidationUrl(tiers: unknown): string | undefined {
+  if (!Array.isArray(tiers)) return undefined;
+  for (const tier of tiers) {
+    if (!isRecord(tier)) continue;
+    const safe = safeValidationUrl(tier.validationUrl) ?? safeValidationUrl(tier.validation_url);
+    if (safe) return safe;
+  }
+  return undefined;
+}
+
+const VERIFY_LINK_HINT =
+  "Open this link in a browser signed in to the same Google account to verify:";
+
+/** Put a link beside an error message when the error has one. */
+export function withErrorLink(message: string, hint: string, url: string | undefined): string {
+  if (!url || message.includes(url)) return message;
+  return message ? `${message} ${hint} ${url}` : `${hint} ${url}`;
+}
+
+/** Put a verification link beside an error message when the error has one. */
+export function withValidationLink(message: string, url: string | undefined): string {
+  return withErrorLink(message, VERIFY_LINK_HINT, url);
+}
+
 /** Keep session-bearing verification links out of doctor output and stored diagnostics. */
 export function stripValidationUrls(text: string): string {
   return text

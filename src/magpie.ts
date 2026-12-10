@@ -45,7 +45,7 @@ import {
   modelQuotaFamily,
   type QuotaSnapshot,
 } from "./auth/quota-snapshot.js";
-import { safeError, stripValidationUrls } from "./utils/security.js";
+import { extractAppealUrl, extractValidationUrl, safeError, storedValidationUrl, withErrorLink, withValidationLink } from "./utils/security.js";
 import { cleanText } from "./utils/text.js";
 import { isCreditsEnabled } from "./utils/credits.js";
 import { isRecord } from "./utils/util.js";
@@ -73,8 +73,15 @@ function availableVariants(model: ModelFamily, ids: ReadonlySet<string>): Varian
   return model.variants.filter((variant) => ids.has(tierId(model.id, variant)));
 }
 
+/** Desktop swarm ids stay requestable when present in the raw account catalog,
+ * but Magpie/Pi model lists and quota member rows hide them. */
+function isSwarmOnlyModel(id: string): boolean {
+  const name = id.toLowerCase();
+  return name.includes("orchestrat") || name.includes("flash-worker");
+}
+
 function magpieCatalog(quota: QuotaSnapshot) {
-  const ids = new Set(accountModelIds(quota));
+  const ids = new Set(accountModelIds(quota).filter((id) => !isSwarmOnlyModel(id)));
   const models = new Map<string, { variants: Variant[]; wires: string[] }>();
   for (const id of ids) {
     const model = tierFamilies.get(id);
@@ -176,7 +183,9 @@ function redactUpstreamText(value: string, credentials?: AntigravityOAuthCredent
   ];
   for (const secret of secrets) if (secret) value = value.replaceAll(secret, "[redacted]");
   const normalized = cleanText(value, value.length) ?? "";
-  return cleanText(stripValidationUrls(safeError(normalized)), 2048) ?? "";
+  // User-facing Magpie errors keep a link the upstream error included.
+  // Doctor output and stored diagnostics still strip verification links.
+  return cleanText(safeError(normalized), 2048) ?? "";
 }
 
 function nativeUpstreamError(
@@ -215,6 +224,15 @@ function nativeUpstreamError(
     !/verify your account|account verification required/i.test(message)
   )
     message = message ? `${message}\n${verificationMessage}` : verificationMessage;
+  const verifyUrl =
+    extractValidationUrl(error.body) ??
+    (block === "VALIDATION_REQUIRED"
+      ? storedValidationUrl(credentials?.identity?.ineligibleTiers)
+      : undefined);
+  if (verifyUrl) message = withValidationLink(message, verifyUrl);
+  const appealUrl = extractAppealUrl(error.body);
+  if (appealUrl)
+    message = withErrorLink(message, "Submit an appeal to restore access:", appealUrl);
   if (
     error.status === 503 &&
     quotaSignal(error.status, error.body)?.kind === "capacity" &&
@@ -377,16 +395,23 @@ function accountBlockResponse(
 ): Response | undefined {
   const blocked = activeBlockedReason(health);
   if (blocked) {
+    const verifyUrl = storedValidationUrl(c.identity?.ineligibleTiers);
     const fallback =
       blocked === "VALIDATION_REQUIRED"
-        ? localError(403, verificationMessage, "VALIDATION_REQUIRED")
+        ? localError(
+            403,
+            withValidationLink(verificationMessage, verifyUrl),
+            "VALIDATION_REQUIRED",
+          )
         : blocked === "TOS_VIOLATION"
           ? localError(403, restrictedMessage, "TOS_VIOLATION")
           : localError(403, "Google Antigravity access is restricted for this account.");
-    return Response.json(
-      { error: cachedFailure(lease, c, `account:${blocked}:${runtime}`) ?? fallback },
-      { status: 403 },
-    );
+    const cached = cachedFailure(lease, c, `account:${blocked}:${runtime}`);
+    const error =
+      cached && blocked === "VALIDATION_REQUIRED"
+        ? { ...cached, message: withValidationLink(cached.message, verifyUrl) }
+        : (cached ?? fallback);
+    return Response.json({ error }, { status: 403 });
   }
   if (c.quota?.forbidden)
     return Response.json(
@@ -449,6 +474,22 @@ function cooldownResponse(
     until > now ? { "retry-after": String(Math.ceil((until - now) / 1000)) } : undefined;
   return Response.json({ error }, { status, headers });
 }
+const OFFICIAL_GEMINI_POOL = "Gemini Models";
+const OFFICIAL_CLAUDE_POOL = "Claude and GPT models";
+
+function officialQuotaPool(
+  group: { displayName: string },
+  bucket: { bucketId: string },
+): string | undefined {
+  const family = bucketFamily(bucket.bucketId);
+  if (family === "gemini" || family === "argon") return OFFICIAL_GEMINI_POOL;
+  if (family === "3p") return OFFICIAL_CLAUDE_POOL;
+  const name = group.displayName.trim().toLowerCase();
+  if (/claude|gpt|\b3p\b|third/.test(name)) return OFFICIAL_CLAUDE_POOL;
+  if (/gemini|argon/.test(name)) return OFFICIAL_GEMINI_POOL;
+  return undefined;
+}
+
 function usageView(c: AntigravityOAuthCredentials) {
   const q = c.quota;
   const out: {
@@ -458,12 +499,13 @@ function usageView(c: AntigravityOAuthCredentials) {
     error?: string;
     windows: Array<Record<string, unknown>>;
   } = { user: c.email, plan: c.identity?.paidTier?.id ?? c.identity?.currentTier?.id, windows: [] };
+  const verifyUrl = storedValidationUrl(c.identity?.ineligibleTiers);
   if (!q) {
-    out.error = "Quota data unavailable";
+    out.error = withValidationLink("Quota data unavailable", verifyUrl);
     return out;
   }
   if (q.forbidden) {
-    out.error = "Quota access denied";
+    out.error = withValidationLink("Quota access denied", verifyUrl);
     return out;
   }
   if (q.aiCreditsObserved && typeof q.aiCredits === "number" && Number.isFinite(q.aiCredits))
@@ -472,64 +514,88 @@ function usageView(c: AntigravityOAuthCredentials) {
   const backing = new Map<string, string[]>();
   for (const [id, model] of catalog)
     for (const wire of model.wires) backing.set(wire, [...(backing.get(wire) ?? []), id]);
-  // c2a scopes each bucket, not the union of the enclosing group's families.
-  // Magpie uses the *pool string* as identity for both windows and member rows.
-  // Keep same-group/same-member windows together, but never merge distinct scopes
-  // (or separate groups) merely because their vendor display names coincide.
-  const projected = (q.groupsObserved ? q.groups : []).flatMap((group, groupIndex) =>
-    group.buckets.map((bucket, bucketIndex) => {
+  // Project retained summary groups even when this refresh left groupsObserved=false.
+  // Do not invent official pools when no summary groups exist at all.
+  const groups = q.groups.length > 0 ? q.groups : [];
+  type Candidate = {
+    pool: string;
+    window: string;
+    bucket: (typeof q.groups)[number]["buckets"][number];
+    wires: string[];
+    scope: string[];
+    argonGroup: boolean;
+    order: number;
+  };
+  const candidates: Candidate[] = [];
+  let order = 0;
+  for (const group of groups) {
+    const argonGroup = /argon/i.test(group.displayName);
+    for (const bucket of group.buckets) {
+      const pool = officialQuotaPool(group, bucket);
+      if (!pool) continue;
       const scopeFamily = bucketFamily(bucket.bucketId);
       const wires = scopeFamily
         ? [...backing.keys()].filter((wire) => modelQuotaFamily(q, wire) === scopeFamily)
         : [];
       const scope = [...new Set(wires.flatMap((wire) => backing.get(wire) ?? []))];
-      return {
+      candidates.push({
+        pool,
+        window: bucket.window,
         bucket,
         wires,
         scope,
-        key: JSON.stringify([groupIndex, wires.length ? wires.sort() : bucketIndex]),
-        base: group.displayName.trim() || "Reported quota",
-        label: scope.length
-          ? ({ gemini: "Gemini", argon: "Argon", "3p": "Claude / GPT" }[scopeFamily] ?? scopeFamily)
-          : bucket.bucketId || "Unknown scope",
-      };
-    }),
-  );
-  const units = new Map(projected.map((row) => [row.key, row]));
-  const nameCounts = new Map<string, number>();
-  for (const row of units.values()) nameCounts.set(row.base, (nameCounts.get(row.base) ?? 0) + 1);
-  const usedNames = new Set<string>();
-  const allocatePool = (base: string) => {
-    let name = base;
-    for (let suffix = 2; usedNames.has(name); suffix++) name = `${base} #${suffix}`;
-    usedNames.add(name);
-    return name;
-  };
-  const poolNames = new Map<string, string>();
-  const pools = new Map<string, string[]>();
-  for (const row of units.values()) {
-    const pool = allocatePool(
-      nameCounts.get(row.base) === 1 ? row.base : `${row.base} · ${row.label}`,
-    );
-    poolNames.set(row.key, pool);
-    for (const wire of row.wires) pools.set(wire, [...(pools.get(wire) ?? []), pool]);
+        argonGroup,
+        order: order++,
+      });
+    }
   }
-  for (const { bucket, scope, key } of projected) {
+  const poolMembers = new Map<string, string[]>();
+  const pools = new Map<string, string[]>();
+  for (const row of candidates) {
+    const models = new Set(poolMembers.get(row.pool) ?? []);
+    for (const id of row.scope) models.add(id);
+    poolMembers.set(row.pool, [...models]);
+    for (const wire of row.wires) {
+      const list = pools.get(wire) ?? [];
+      if (!list.includes(row.pool)) list.push(row.pool);
+      pools.set(wire, list);
+    }
+  }
+  // One card window per official pool + window type. Prefer a non-Argon group's
+  // own bucket values when Gemini Models and Gemini Argon Models both report it.
+  const winners = new Map<string, Candidate>();
+  const prefer = (prev: Candidate, row: Candidate) => {
+    if (prev.argonGroup !== row.argonGroup) return row.argonGroup ? prev : row;
+    const prevArgon = bucketFamily(prev.bucket.bucketId) === "argon";
+    const rowArgon = bucketFamily(row.bucket.bucketId) === "argon";
+    if (prevArgon !== rowArgon) return rowArgon ? prev : row;
+    return prev;
+  };
+  for (const row of candidates) {
+    const key = JSON.stringify([row.pool, row.window]);
+    const prev = winners.get(key);
+    winners.set(key, prev ? prefer(prev, row) : row);
+  }
+  for (const row of [...winners.values()].sort((a, b) => a.order - b.order)) {
     const known =
-      bucket.fractionPresent &&
-      typeof bucket.remainingFraction === "number" &&
-      Number.isFinite(bucket.remainingFraction) &&
-      Date.now() - bucket.observedAt <= bucket.ttlSeconds * 1000;
+      row.bucket.fractionPresent &&
+      typeof row.bucket.remainingFraction === "number" &&
+      Number.isFinite(row.bucket.remainingFraction) &&
+      Date.now() - row.bucket.observedAt <= row.bucket.ttlSeconds * 1000;
     out.windows.push({
       name:
-        bucket.window === "5h" ? "5 hours" : bucket.window === "weekly" ? "1 week" : bucket.window,
-      pool: poolNames.get(key),
-      models: scope,
+        row.bucket.window === "5h"
+          ? "5 hours"
+          : row.bucket.window === "weekly"
+            ? "1 week"
+            : row.bucket.window,
+      pool: row.pool,
+      models: poolMembers.get(row.pool) ?? row.scope,
       ...(known
-        ? { used: (1 - Math.max(0, Math.min(1, bucket.remainingFraction!))) * 100 }
+        ? { used: (1 - Math.max(0, Math.min(1, row.bucket.remainingFraction!))) * 100 }
         : { display: "Unknown" }),
-      resetsAt: bucket.resetTime || undefined,
-      span: bucket.window === "5h" ? 18000 : bucket.window === "weekly" ? 604800 : undefined,
+      resetsAt: row.bucket.resetTime || undefined,
+      span: row.bucket.window === "5h" ? 18000 : row.bucket.window === "weekly" ? 604800 : undefined,
     });
   }
   for (const [wire, models] of backing) {
@@ -541,6 +607,7 @@ function usageView(c: AntigravityOAuthCredentials) {
         ? codexModelBaseName(m?.displayName ?? "") || models[0]
         : m?.displayName || wire;
     const matched = pools.get(wire);
+    if (!matched?.length) continue;
     const known =
       m?.fractionPresent &&
       typeof m.remainingFraction === "number" &&
@@ -553,19 +620,25 @@ function usageView(c: AntigravityOAuthCredentials) {
         : /^gpt/i.test(wire)
           ? "GPT"
           : wire;
-    for (const pool of matched ?? [allocatePool(name)]) {
+    for (const pool of matched) {
       out.windows.push({
-        name: matched ? name : "Reported quota",
+        name,
         pool,
-        ...(matched ? { family } : {}),
+        family,
         models,
         ...(known
           ? { used: (1 - Math.max(0, Math.min(1, m.remainingFraction!))) * 100 }
           : { display: "Unknown" }),
         resetsAt: m?.resetTime || undefined,
       });
-      if (!matched) out.windows.push({ ...out.windows.at(-1)!, name, family });
     }
+  }
+  if (verifyUrl) {
+    out.windows.push({
+      name: "Verify your account",
+      display: verifyUrl,
+      aside: true,
+    });
   }
   if (!out.windows.length && !out.balance) out.error = "Quota data unavailable";
   return out;
