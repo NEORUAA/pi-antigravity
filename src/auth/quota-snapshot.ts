@@ -15,6 +15,25 @@ export type QuotaBucket = {
   ttlSeconds: number;
 };
 export type QuotaGroup = { displayName: string; description: string; buckets: QuotaBucket[] };
+export type CatalogModelMeta = {
+  modelId: string;
+  displayName?: string;
+  supportsImages?: boolean;
+  supportsThinking?: boolean;
+  thinkingBudget?: number;
+  recommended?: boolean;
+  disabled?: boolean;
+  isInternal?: boolean;
+  tagTitle?: string;
+  maxTokens?: number;
+  maxOutputTokens?: number;
+  supportedMimeTypes?: Record<string, boolean>;
+};
+export type GroupedModelMeta = {
+  displayName?: string;
+  thinkingLevels?: string[];
+  modelIds?: string[];
+};
 export type QuotaSnapshot = {
   schemaVersion: 2;
   updatedAt: number;
@@ -36,6 +55,11 @@ export type QuotaSnapshot = {
   }>;
   catalogModelIds: string[];
   internalModelIds: string[];
+  catalogModels?: Record<string, CatalogModelMeta>;
+  disabledModelIds?: string[];
+  tieredModelIds?: string[];
+  tabModelIds?: string[];
+  groupedModels?: Record<string, GroupedModelMeta>;
   modelForwardingRules: Record<string, string>;
   groups: QuotaGroup[];
   groupsMeta?: { appliedSeq: number; observedAt: number; summaryIntegrity: boolean };
@@ -47,6 +71,131 @@ export type QuotaSnapshot = {
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const bases = [SANDBOX, DAILY, PRODUCTION];
 const status = (error: unknown): number => (error instanceof ControlPlaneError ? error.status : 0);
+const isValidModelId = (value: string): boolean =>
+  Buffer.byteLength(value) > 0 && Buffer.byteLength(value) <= 200 && !/[\r\n\t ]/.test(value);
+const byteSort = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+
+const TIER_MAP: Record<string, string> = {
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+  "extra-high": "xhigh",
+  extra_high: "xhigh",
+  "extra high": "xhigh",
+};
+
+function normalizeThinkingTier(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const cleaned = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^thinking[_-]level[_-]/, "");
+  return TIER_MAP[cleaned];
+}
+
+function collectModelIds(value: unknown, out: Set<string>, depth = 0): void {
+  if (depth > 4 || value == null) return;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (isValidModelId(trimmed)) out.add(trimmed);
+    return;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectModelIds(item, out, depth + 1);
+    return;
+  }
+  if (isRecord(value)) {
+    for (const item of Object.values(value)) collectModelIds(item, out, depth + 1);
+  }
+}
+
+function parseGroupedModelEntry(entry: Record<string, unknown>): GroupedModelMeta {
+  const displayName = text(entry.displayName).trim() || undefined;
+  const levels = new Set<string>();
+  const modelIds = new Set<string>();
+  for (const key of ["supportedThinkingLevels", "thinkingLevels", "levels"] as const) {
+    const raw = entry[key];
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        const tier = normalizeThinkingTier(item);
+        if (tier) levels.add(tier);
+      }
+    }
+  }
+  if (Array.isArray(entry.variants)) {
+    for (const item of entry.variants) {
+      if (typeof item === "string") {
+        const tier = normalizeThinkingTier(item);
+        if (tier) levels.add(tier);
+      } else if (isRecord(item)) {
+        const tier = normalizeThinkingTier(item.level ?? item.thinkingLevel);
+        if (tier) levels.add(tier);
+        const mid = text(item.modelId || item.id).trim();
+        if (isValidModelId(mid)) modelIds.add(mid);
+      }
+    }
+  }
+  if (entry.modelIds !== undefined) collectModelIds(entry.modelIds, modelIds);
+  if (entry.models !== undefined) {
+    if (Array.isArray(entry.models)) {
+      for (const item of entry.models) {
+        if (typeof item === "string") {
+          const mid = item.trim();
+          if (isValidModelId(mid)) modelIds.add(mid);
+        } else if (isRecord(item)) {
+          const mid = text(item.modelId || item.id).trim();
+          if (isValidModelId(mid)) modelIds.add(mid);
+          const tier = normalizeThinkingTier(item.level ?? item.thinkingLevel);
+          if (tier) levels.add(tier);
+        }
+      }
+    } else if (isRecord(entry.models)) {
+      for (const [key, item] of Object.entries(entry.models)) {
+        const keyTier = normalizeThinkingTier(key);
+        if (keyTier) levels.add(keyTier);
+        else if (isValidModelId(key.trim())) modelIds.add(key.trim());
+        if (typeof item === "string") {
+          const mid = item.trim();
+          if (isValidModelId(mid)) modelIds.add(mid);
+        } else if (isRecord(item)) {
+          const mid = text(item.modelId || item.id).trim();
+          if (isValidModelId(mid)) modelIds.add(mid);
+          const tier = normalizeThinkingTier(item.level ?? item.thinkingLevel);
+          if (tier) levels.add(tier);
+        }
+      }
+    }
+  }
+  return {
+    ...(displayName ? { displayName } : {}),
+    ...(levels.size ? { thinkingLevels: [...levels] } : {}),
+    ...(modelIds.size ? { modelIds: [...modelIds].sort(byteSort) } : {}),
+  };
+}
+
+function parseGroupedModels(raw: unknown): Record<string, GroupedModelMeta> | undefined {
+  const out: Record<string, GroupedModelMeta> = {};
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      if (!isRecord(item)) continue;
+      const baseId = text(item.id || item.modelId || item.baseModelId || item.familyId).trim();
+      if (!isValidModelId(baseId)) continue;
+      out[baseId] = parseGroupedModelEntry(item);
+    }
+  } else if (isRecord(raw)) {
+    for (const [key, item] of Object.entries(raw)) {
+      if (!isRecord(item)) continue;
+      const baseId = (
+        text(item.id || item.modelId || item.baseModelId || item.familyId).trim() || key.trim()
+      ).trim();
+      if (!isValidModelId(baseId)) continue;
+      out[baseId] = parseGroupedModelEntry(item);
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function normalizeQuotaModels(payload: Record<string, unknown>, now: number): QuotaSnapshot {
   const snapshot: QuotaSnapshot = {
     schemaVersion: 2,
@@ -61,20 +210,48 @@ export function normalizeQuotaModels(payload: Record<string, unknown>, now: numb
     aiCreditsObserved: false,
     warnings: [],
   };
+  const catalogModels: Record<string, CatalogModelMeta> = {};
+  const disabledModelIds: string[] = [];
   if (isRecord(payload.models))
     for (const [id, value] of Object.entries(payload.models)) {
       if (!isRecord(value)) continue;
       const trimmed = id.trim();
-      if (
-        Buffer.byteLength(trimmed) > 0 &&
-        Buffer.byteLength(trimmed) <= 200 &&
-        !/[\r\n\t ]/.test(trimmed)
-      ) {
+      const mimeTypes = isRecord(value.supportedMimeTypes)
+        ? (Object.fromEntries(
+            Object.entries(value.supportedMimeTypes).filter(([, v]) => typeof v === "boolean"),
+          ) as Record<string, boolean>)
+        : undefined;
+      if (isValidModelId(trimmed)) {
         snapshot.catalogModelIds.push(trimmed);
         if (value.isInternal === true) snapshot.internalModelIds.push(trimmed);
+        if (value.disabled === true) disabledModelIds.push(trimmed);
+        const displayName = text(value.displayName);
+        const tagTitle = text(value.tagTitle).trim();
+        catalogModels[trimmed] = {
+          modelId: trimmed,
+          ...(displayName ? { displayName } : {}),
+          ...(typeof value.supportsImages === "boolean"
+            ? { supportsImages: value.supportsImages }
+            : {}),
+          ...(typeof value.supportsThinking === "boolean"
+            ? { supportsThinking: value.supportsThinking }
+            : {}),
+          ...(typeof value.thinkingBudget === "number"
+            ? { thinkingBudget: value.thinkingBudget }
+            : {}),
+          ...(typeof value.recommended === "boolean" ? { recommended: value.recommended } : {}),
+          ...(typeof value.disabled === "boolean" ? { disabled: value.disabled } : {}),
+          ...(typeof value.isInternal === "boolean" ? { isInternal: value.isInternal } : {}),
+          ...(tagTitle ? { tagTitle } : {}),
+          ...(typeof value.maxTokens === "number" ? { maxTokens: value.maxTokens } : {}),
+          ...(typeof value.maxOutputTokens === "number"
+            ? { maxOutputTokens: value.maxOutputTokens }
+            : {}),
+          ...(mimeTypes ? { supportedMimeTypes: mimeTypes } : {}),
+        };
       }
       if (
-        !/^(gemini|claude|gpt|image|imagen)/.test(id.trim().toLowerCase()) ||
+        !/^(gemini|claude|gpt|image|imagen)/.test(trimmed.toLowerCase()) ||
         !isRecord(value.quotaInfo)
       )
         continue;
@@ -93,11 +270,7 @@ export function normalizeQuotaModels(payload: Record<string, unknown>, now: numb
         maxTokens: typeof value.maxTokens === "number" ? value.maxTokens : undefined,
         maxOutputTokens:
           typeof value.maxOutputTokens === "number" ? value.maxOutputTokens : undefined,
-        supportedMimeTypes: isRecord(value.supportedMimeTypes)
-          ? (Object.fromEntries(
-              Object.entries(value.supportedMimeTypes).filter(([, v]) => typeof v === "boolean"),
-            ) as Record<string, boolean>)
-          : undefined,
+        supportedMimeTypes: mimeTypes,
         fractionPresent: fraction !== undefined,
         remainingFraction: fraction,
         remainingPercent: Math.trunc((fraction ?? 0) * 100),
@@ -105,9 +278,18 @@ export function normalizeQuotaModels(payload: Record<string, unknown>, now: numb
       });
     }
   snapshot.models.sort((a, b) => Buffer.compare(Buffer.from(a.modelId), Buffer.from(b.modelId)));
-  const byteSort = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
   snapshot.catalogModelIds.sort(byteSort);
   snapshot.internalModelIds.sort(byteSort);
+  if (Object.keys(catalogModels).length) snapshot.catalogModels = catalogModels;
+  if (disabledModelIds.length) snapshot.disabledModelIds = disabledModelIds.sort(byteSort);
+  const tieredSet = new Set<string>();
+  collectModelIds(payload.tieredModelIds, tieredSet);
+  if (tieredSet.size) snapshot.tieredModelIds = [...tieredSet].sort(byteSort);
+  const tabSet = new Set<string>();
+  collectModelIds(payload.tabModelIds, tabSet);
+  if (tabSet.size) snapshot.tabModelIds = [...tabSet].sort(byteSort);
+  const groupedModels = parseGroupedModels(payload.groupedModels);
+  if (groupedModels) snapshot.groupedModels = groupedModels;
   if (isRecord(payload.deprecatedModelIds))
     for (const [id, rule] of Object.entries(payload.deprecatedModelIds)) {
       if (id.trim() && isRecord(rule) && text(rule.newModelId).trim())

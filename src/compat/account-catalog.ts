@@ -5,6 +5,7 @@ import { trimCodexWhitespace as trim } from "./scaffolding.js";
 import type { QuotaSnapshot } from "../auth/quota-snapshot.js";
 const publicDefinitions = CODEX_CATALOG.filter((d) => d.wire !== undefined);
 const logical = new Set(CODEX_CATALOG.filter((d) => d.wire === undefined).map((d) => d.id));
+const tierSuffixes = ["low", "medium", "high", "xhigh"] as const;
 const retired = new Set([
   "gemini-3.5-flash",
   "gemini-3.5-flash-extra-low",
@@ -24,7 +25,16 @@ const wires = (id: string) => {
   const d = CODEX_CATALOG.find((d) => d.id === id);
   return d ? [...new Set(d.wire ? [d.wire] : d.variants.map((v) => v.wire))] : [];
 };
-export function projectAccountModelIds(raw: readonly string[], admin = false): string[] {
+export type ProjectAccountModelOptions = {
+  groupedFamilyIds?: readonly string[];
+  tieredModelIds?: readonly string[];
+  tabModelIds?: readonly string[];
+};
+export function projectAccountModelIds(
+  raw: readonly string[],
+  admin = false,
+  options?: ProjectAccountModelOptions,
+): string[] {
   const available = new Set(raw.map((x) => trim(x).toLowerCase()).filter(Boolean));
   const published = publicDefinitions
     .filter((d) => wires(d.id).every((w) => available.has(w)))
@@ -32,6 +42,18 @@ export function projectAccountModelIds(raw: readonly string[], admin = false): s
   const knownWires = new Set(
     publicDefinitions.flatMap((d) => wires(d.id)).map((x) => x.toLowerCase()),
   );
+  const knownGrouped = new Set([
+    ...logical,
+    ...(options?.groupedFamilyIds ?? []).map((x) => trim(x).toLowerCase()).filter(Boolean),
+  ]);
+  const tieredSet = new Set(
+    (options?.tieredModelIds ?? []).map((x) => trim(x).toLowerCase()).filter(Boolean),
+  );
+  const tabSet = new Set(
+    (options?.tabModelIds ?? []).map((x) => trim(x).toLowerCase()).filter(Boolean),
+  );
+  const hasTierSibling = (base: string) =>
+    tierSuffixes.some((tier) => available.has(`${base}-${tier}`));
   const discovered = new Set<string>();
   for (const value of raw) {
     const model = trim(value),
@@ -40,17 +62,19 @@ export function projectAccountModelIds(raw: readonly string[], admin = false): s
       name === "gemini-4-argon" ||
       ["chat_20706", "chat_23310"].includes(name) ||
       name.startsWith("tab_") ||
+      tabSet.has(name) ||
+      tieredSet.has(name) ||
       retired.has(name)
     )
       continue;
     if (
       ["-tiered", "-sonar"].some((marker) => {
         const i = name.indexOf(marker);
-        return (
-          i >= 0 &&
-          (!name.slice(i + marker.length) || name.slice(i + marker.length).startsWith("-")) &&
-          logical.has(name.slice(0, i))
-        );
+        if (i <= 0) return false;
+        const rest = name.slice(i + marker.length);
+        if (rest && !rest.startsWith("-")) return false;
+        const base = name.slice(0, i);
+        return knownGrouped.has(base) || hasTierSibling(base);
       })
     )
       continue;
@@ -79,17 +103,34 @@ export function projectAccountModelIds(raw: readonly string[], admin = false): s
 }
 export function accountRawModelIds(snapshot: QuotaSnapshot): string[] {
   if (snapshot.forbidden) return [];
-  const internal = new Set(snapshot.internalModelIds.map((x) => x.toLowerCase()));
+  const excluded = new Set(
+    [
+      ...snapshot.internalModelIds,
+      ...(snapshot.disabledModelIds ?? []),
+      ...(snapshot.tabModelIds ?? []),
+      ...Object.values(snapshot.catalogModels ?? {})
+        .filter((m) => m.disabled === true || m.isInternal === true)
+        .map((m) => m.modelId),
+    ].map((x) => x.toLowerCase()),
+  );
   return [
     ...new Set(
-      [...snapshot.catalogModelIds, ...snapshot.models.map((x) => x.modelId)]
+      [
+        ...snapshot.catalogModelIds,
+        ...Object.keys(snapshot.catalogModels ?? {}),
+        ...snapshot.models.map((x) => x.modelId),
+      ]
         .map(trim)
-        .filter((x) => x && !internal.has(x.toLowerCase())),
+        .filter((x) => x && !excluded.has(x.toLowerCase())),
     ),
   ];
 }
 export function accountModelIds(snapshot: QuotaSnapshot, admin = false): string[] {
-  return projectAccountModelIds(accountRawModelIds(snapshot), admin);
+  return projectAccountModelIds(accountRawModelIds(snapshot), admin, {
+    groupedFamilyIds: snapshot.groupedModels ? Object.keys(snapshot.groupedModels) : undefined,
+    tieredModelIds: snapshot.tieredModelIds,
+    tabModelIds: snapshot.tabModelIds,
+  });
 }
 
 export function accountSupportsModel(snapshot: QuotaSnapshot, id: string): boolean {
