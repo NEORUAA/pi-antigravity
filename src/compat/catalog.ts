@@ -572,10 +572,16 @@ export function resolveCodexModel(model: string, effort?: string): Variant | und
 export function codexModelBaseName(displayName: string): string {
   return displayName
     .replace(
-      /\s*(?:\((?:extra[- ]?)?(?:low|medium|high|xhigh|minimal|thinking)\)|\s+(?:extra[- ]?)?(?:low|medium|high|xhigh|minimal))\s*$/i,
+      /\s*(?:\((?:(?:extra[- ]?)?(?:low|medium|high|minimal|thinking)|x[- ]?high)\)|\s+(?:(?:extra[- ]?)?(?:low|medium|high|minimal)|x[- ]?high))\s*$/i,
       "",
     )
     .trim();
+}
+export const THINKING_TIER_ORDER = ["low", "medium", "high", "xhigh"] as const;
+export function parseThinkingTierSuffix(id: string): { base: string; level: string } | undefined {
+  const match = /^(.+)-(low|medium|high|xhigh)$/i.exec(id.trim());
+  if (!match) return undefined;
+  return { base: match[1], level: match[2].toLowerCase() };
 }
 export function codexThinking(
   model: string,
@@ -595,5 +601,26 @@ export function codexThinking(
     return config;
   }
   if (variant?.budget) return { thinkingBudget: variant.budget, includeThoughts: true };
+  if (!variant) {
+    const lowerModel = model
+      .trim()
+      .replace(/^models\//, "")
+      .toLowerCase();
+    const lowerWire = wire
+      .trim()
+      .replace(/^models\//, "")
+      .toLowerCase();
+    const dynamicTier =
+      /^gemini-.+-(low|medium|high|xhigh)$/.exec(lowerModel)?.[1] ??
+      /^gemini-.+-(low|medium|high|xhigh)$/.exec(lowerWire)?.[1];
+    if (dynamicTier) {
+      const config: { thinkingLevel: string; includeThoughts?: boolean } = {
+        thinkingLevel: dynamicTier.toUpperCase(),
+      };
+      if (/^(1|true|yes|on)$/i.test(process.env.ANTIGRAVITY_EXPOSE_THOUGHTS || ""))
+        config.includeThoughts = true;
+      return config;
+    }
+  }
   return undefined;
 }

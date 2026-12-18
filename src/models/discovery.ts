@@ -99,18 +99,30 @@ export async function refreshAntigravityModels(
       (id) => !/orchestrat|flash-worker/i.test(id),
     );
     const template = ANTIGRAVITY_MODELS[0];
+    const catalogModels = observed.quota?.catalogModels;
+    const quotaModels = new Map(
+      (observed.quota?.models ?? []).map((entry) => [entry.modelId, entry]),
+    );
     const models = ids.map((id) => {
       const known = ANTIGRAVITY_MODELS.find((m) => m.id === id);
-      return known
-        ? { ...known, name: `${id} (Antigravity · account)` }
-        : {
-            ...template,
-            id,
-            name: `${id} (Antigravity · account)`,
-            reasoning: false,
-            thinkingLevelMap: undefined,
-            input: ["text"] as ("text" | "image")[],
-          };
+      if (known) return { ...known, name: `${id} (Antigravity · account)` };
+      const meta = catalogModels?.[id] ?? quotaModels.get(id);
+      const reasoning =
+        meta?.supportsThinking === true || /^gemini-.+-(?:low|medium|high|xhigh)$/i.test(id);
+      const input: ("text" | "image")[] =
+        meta?.supportsImages === true ? ["text", "image"] : ["text"];
+      return {
+        ...template,
+        id,
+        name: `${id} (Antigravity · account)`,
+        reasoning,
+        thinkingLevelMap: undefined,
+        input,
+        ...(meta?.maxTokens && meta.maxTokens > 0 ? { contextWindow: meta.maxTokens } : {}),
+        ...(meta?.maxOutputTokens && meta.maxOutputTokens > 0
+          ? { maxTokens: meta.maxOutputTokens }
+          : {}),
+      };
     });
     const catalog = {
       models,

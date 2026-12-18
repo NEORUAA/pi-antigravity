@@ -1,3 +1,22 @@
+## 0.16.6 (local candidate, not published)
+
+- Preserve full upstream `fetchAvailableModels` metadata (`catalogModels`,
+  `disabledModelIds`, `tieredModelIds`, `tabModelIds`, and `groupedModels`)
+  in `QuotaSnapshot` even when a model omits `quotaInfo`, while remaining
+  backward-compatible with existing persisted snapshots.
+- Generalize internal and tiered model filtering so `-tiered*` and `-sonar`
+  backing IDs hide automatically whenever their base family is in
+  `groupedModels` or has tier siblings (`-low`/`-medium`/`-high`/`-xhigh`),
+  and filter upstream `tieredModelIds`, `tabModelIds`, `disabled`, and
+  `isInternal` entries without breaking legacy `CODEX_CATALOG` backing wires
+  or image-generation models such as Nano Banana.
+- Dynamically collapse future multi-tier model families (such as
+  `gemini-helium-*`) using upstream `groupedModels` with a generic
+  `-low`/`-medium`/`-high`/`-xhigh` sibling fallback, resolve family display
+  names from `groupedModels` / sibling `displayName` / `humanizePublicId`,
+  and route dynamic family variants and `thinkingConfig.thinkingLevel` in
+  `nativeFetch` and `codexThinking` without manual `CODEX_CATALOG` updates.
+
 ## 0.16.5 (local candidate, not published)
 
 - Show only the official quota summary groups on the Magpie usage card:
@@ -58,7 +77,6 @@
   that pin. Post-pin Antigravity file changes are gateway quota failover and
   usage metadata mapping only and were not ported. Node/Undici still cannot
   isomorphic Go TLS/HTTP2. This is not a ban-risk or zero-ban claim.
-
 
 ## 0.16.2 (local candidate, not published)
 

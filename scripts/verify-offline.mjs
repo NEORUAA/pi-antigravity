@@ -38,6 +38,7 @@ const nativeChecks=[
  ["native-directory-durability",process.execPath,["scripts/run-ts.mjs","scripts/test-directory-sync.ts"]],
  ["native-real-quota-ui",process.execPath,["scripts/run-ts.mjs","scripts/test-native-quota-ui.ts"]],
  ["native-latest-provider-id-usage",process.execPath,["scripts/run-ts.mjs","scripts/test-magpie-provider-id.ts"]],
+ ["native-dynamic-model-catalog",process.execPath,["scripts/run-ts.mjs","scripts/test-dynamic-model-catalog.ts"]],
  ...["validation","cooldown","delete"].map(kind=>["native-host-race-"+kind,process.execPath,["scripts/run-ts.mjs","scripts/test-native-race.ts","--scenario",kind]]),
 ];
 const consumerChecks=[codexCommand,differential,application,sync,checkpoint,accountCatalog,magpie,...nativeChecks];

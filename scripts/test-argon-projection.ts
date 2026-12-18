@@ -280,7 +280,7 @@ try {
     assert.deepEqual([...models[0].variants].sort(), [...levels].sort());
   }
   const futureModel = provider.models.find((m) => m.id === "future-model");
-  assert.equal(futureModel.name, "future-model");
+  assert.equal(futureModel.name, "Future (High)");
   assert.deepEqual(futureModel.variants, [], "unknown models must not acquire fabricated tiers");
   async function checkWireRequest(
     model: string,

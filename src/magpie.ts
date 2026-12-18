@@ -12,7 +12,14 @@ import {
 import { loginAntigravity, refreshAntigravityToken, getApiKey } from "./auth/oauth.js";
 import { observeAccount } from "./auth/account-view.js";
 import { accountModelIds, accountSupportsModel } from "./compat/account-catalog.js";
-import { CODEX_CATALOG, codexModelBaseName, type Variant } from "./compat/catalog.js";
+import {
+  CODEX_CATALOG,
+  THINKING_TIER_ORDER,
+  codexModelBaseName,
+  parseThinkingTierSuffix,
+  type Variant,
+} from "./compat/catalog.js";
+import { humanizePublicId } from "./models/grouping.js";
 import { activeBlockedReason, codexRequestId, profileUserAgent } from "./compat/profile.js";
 import {
   normalizeNativeGeminiRequest,
@@ -45,7 +52,14 @@ import {
   modelQuotaFamily,
   type QuotaSnapshot,
 } from "./auth/quota-snapshot.js";
-import { extractAppealUrl, extractValidationUrl, safeError, storedValidationUrl, withErrorLink, withValidationLink } from "./utils/security.js";
+import {
+  extractAppealUrl,
+  extractValidationUrl,
+  safeError,
+  storedValidationUrl,
+  withErrorLink,
+  withValidationLink,
+} from "./utils/security.js";
 import { cleanText } from "./utils/text.js";
 import { isCreditsEnabled } from "./utils/credits.js";
 import { isRecord } from "./utils/util.js";
@@ -80,23 +94,185 @@ function isSwarmOnlyModel(id: string): boolean {
   return name.includes("orchestrat") || name.includes("flash-worker");
 }
 
-function magpieCatalog(quota: QuotaSnapshot) {
-  const ids = new Set(accountModelIds(quota).filter((id) => !isSwarmOnlyModel(id)));
-  const models = new Map<string, { variants: Variant[]; wires: string[] }>();
-  for (const id of ids) {
+type MagpieCatalogEntry = {
+  variants: Variant[];
+  wires: string[];
+  defaultLevel?: string;
+  displayName?: string;
+};
+
+type ModelMetaLike = {
+  displayName?: string;
+  supportsImages?: boolean;
+  supportsThinking?: boolean;
+  maxTokens?: number;
+  maxOutputTokens?: number;
+};
+
+function catalogMetadata(quota: QuotaSnapshot): Map<string, ModelMetaLike> {
+  const map = new Map<string, ModelMetaLike>();
+  for (const [id, meta] of Object.entries(quota.catalogModels ?? {})) {
+    map.set(id, meta);
+  }
+  for (const model of quota.models) {
+    const prev = map.get(model.modelId);
+    map.set(model.modelId, {
+      displayName: prev?.displayName || model.displayName,
+      supportsImages: prev?.supportsImages ?? model.supportsImages,
+      supportsThinking: prev?.supportsThinking ?? model.supportsThinking,
+      maxTokens: prev?.maxTokens ?? model.maxTokens,
+      maxOutputTokens: prev?.maxOutputTokens ?? model.maxOutputTokens,
+    });
+  }
+  return map;
+}
+
+const tierRank = (level: string): number => {
+  const idx = THINKING_TIER_ORDER.indexOf(level as (typeof THINKING_TIER_ORDER)[number]);
+  return idx >= 0 ? idx : THINKING_TIER_ORDER.length;
+};
+
+function defaultTierLevel(variants: readonly Variant[]): string | undefined {
+  if (!variants.length) return undefined;
+  if (variants.some((v) => v.level === "high")) return "high";
+  if (variants.some((v) => v.level === "medium")) return "medium";
+  return variants[0].level;
+}
+
+function buildMagpieCatalog(
+  quota: QuotaSnapshot,
+  includeSwarm = false,
+): Map<string, MagpieCatalogEntry> {
+  const rawIds = accountModelIds(quota).filter((id) => includeSwarm || !isSwarmOnlyModel(id));
+  const ids = new Set(rawIds);
+  const meta = catalogMetadata(quota);
+  const models = new Map<string, MagpieCatalogEntry>();
+  const modelsLower = new Set<string>();
+  const addModel = (key: string, entry: MagpieCatalogEntry) => {
+    models.set(key, entry);
+    modelsLower.add(key.toLowerCase());
+  };
+  const claimed = new Set<string>();
+
+  for (const id of rawIds) {
     const model = tierFamilies.get(id);
     if (model) {
-      if (models.has(model.id)) continue;
+      claimed.add(id);
+      if (modelsLower.has(model.id.toLowerCase())) continue;
       const variants = availableVariants(model, ids);
-      models.set(model.id, {
+      addModel(model.id, {
         variants,
         wires: [...new Set(variants.map((variant) => variant.wire))],
+        defaultLevel: model.defaultLevel,
       });
-    } else if (!modelFamilies.has(id.toLowerCase())) {
-      models.set(id, { variants: [], wires: [fixedWires.get(id.toLowerCase()) ?? id] });
+    } else if (modelFamilies.has(id.toLowerCase())) {
+      claimed.add(id);
+    } else if (fixedWires.has(id.toLowerCase())) {
+      claimed.add(id);
+      addModel(id, {
+        variants: [],
+        wires: [fixedWires.get(id.toLowerCase()) ?? id],
+      });
     }
   }
+
+  const remaining = rawIds.filter((id) => !claimed.has(id));
+  const remainingByLower = new Map(remaining.map((id) => [id.toLowerCase(), id]));
+
+  for (const [baseId, groupMeta] of Object.entries(quota.groupedModels ?? {})) {
+    const lowerBase = baseId.toLowerCase();
+    if (modelsLower.has(lowerBase) || modelFamilies.has(lowerBase) || fixedWires.has(lowerBase))
+      continue;
+    const foundVariants = new Map<string, Variant>();
+    const allowedLevels = groupMeta.thinkingLevels?.length
+      ? new Set(groupMeta.thinkingLevels)
+      : undefined;
+    for (const tier of THINKING_TIER_ORDER) {
+      if (allowedLevels && !allowedLevels.has(tier)) continue;
+      const wire = remainingByLower.get(`${lowerBase}-${tier}`);
+      if (wire && !claimed.has(wire)) foundVariants.set(tier, { level: tier, wire });
+    }
+    for (const mid of groupMeta.modelIds ?? []) {
+      const wire = remainingByLower.get(mid.toLowerCase());
+      if (!wire || claimed.has(wire)) continue;
+      const parsed = parseThinkingTierSuffix(wire);
+      if (parsed && !foundVariants.has(parsed.level)) {
+        foundVariants.set(parsed.level, { level: parsed.level, wire });
+      }
+    }
+    if (foundVariants.size > 0) {
+      const variants = [...foundVariants.values()].sort(
+        (a, b) => tierRank(a.level) - tierRank(b.level),
+      );
+      for (const v of variants) claimed.add(v.wire);
+      addModel(baseId, {
+        variants,
+        wires: [...new Set(variants.map((v) => v.wire))],
+        defaultLevel: defaultTierLevel(variants),
+        displayName: groupMeta.displayName,
+      });
+    }
+  }
+
+  const suffixGroups = new Map<string, { baseId: string; variants: Map<string, Variant> }>();
+  for (const id of remaining) {
+    if (claimed.has(id)) continue;
+    const parsed = parseThinkingTierSuffix(id);
+    if (!parsed) continue;
+    const key = parsed.base.toLowerCase();
+    if (modelFamilies.has(key) || modelsLower.has(key)) continue;
+    let group = suffixGroups.get(key);
+    if (!group) {
+      group = { baseId: parsed.base, variants: new Map() };
+      suffixGroups.set(key, group);
+    }
+    if (!group.variants.has(parsed.level)) {
+      group.variants.set(parsed.level, { level: parsed.level, wire: id });
+    }
+  }
+  for (const group of suffixGroups.values()) {
+    if (group.variants.size < 2 || modelsLower.has(group.baseId.toLowerCase())) continue;
+    const variants = [...group.variants.values()].sort(
+      (a, b) => tierRank(a.level) - tierRank(b.level),
+    );
+    if (variants.every((v) => meta.get(v.wire)?.supportsThinking === false)) continue;
+    for (const v of variants) claimed.add(v.wire);
+    addModel(group.baseId, {
+      variants,
+      wires: [...new Set(variants.map((v) => v.wire))],
+      defaultLevel: defaultTierLevel(variants),
+    });
+  }
+
+  for (const id of remaining) {
+    if (claimed.has(id) || modelsLower.has(id.toLowerCase())) continue;
+    addModel(id, { variants: [], wires: [id] });
+  }
+
   return models;
+}
+
+function magpieCatalog(quota: QuotaSnapshot) {
+  return buildMagpieCatalog(quota, false);
+}
+
+function resolveDisplayName(
+  id: string,
+  entry: MagpieCatalogEntry,
+  observed: Array<ModelMetaLike | undefined>,
+): string {
+  const fromGroup = entry.displayName?.trim() || "";
+  if (fromGroup) {
+    return (entry.variants.length ? codexModelBaseName(fromGroup) : fromGroup) || fromGroup;
+  }
+  const rawDisplay = observed.find((m) => m?.displayName?.trim())?.displayName?.trim() ?? "";
+  if (rawDisplay) {
+    return (entry.variants.length ? codexModelBaseName(rawDisplay) : rawDisplay) || rawDisplay;
+  }
+  if (entry.variants.length > 0 || /^(?:gemini|claude|gpt)-/i.test(id)) {
+    return humanizePublicId(id);
+  }
+  return id;
 }
 
 type GetAuth = () => Promise<unknown>;
@@ -231,8 +407,7 @@ function nativeUpstreamError(
       : undefined);
   if (verifyUrl) message = withValidationLink(message, verifyUrl);
   const appealUrl = extractAppealUrl(error.body);
-  if (appealUrl)
-    message = withErrorLink(message, "Submit an appeal to restore access:", appealUrl);
+  if (appealUrl) message = withErrorLink(message, "Submit an appeal to restore access:", appealUrl);
   if (
     error.status === 503 &&
     quotaSignal(error.status, error.body)?.kind === "capacity" &&
@@ -398,11 +573,7 @@ function accountBlockResponse(
     const verifyUrl = storedValidationUrl(c.identity?.ineligibleTiers);
     const fallback =
       blocked === "VALIDATION_REQUIRED"
-        ? localError(
-            403,
-            withValidationLink(verificationMessage, verifyUrl),
-            "VALIDATION_REQUIRED",
-          )
+        ? localError(403, withValidationLink(verificationMessage, verifyUrl), "VALIDATION_REQUIRED")
         : blocked === "TOS_VIOLATION"
           ? localError(403, restrictedMessage, "TOS_VIOLATION")
           : localError(403, "Google Antigravity access is restricted for this account.");
@@ -595,17 +766,20 @@ function usageView(c: AntigravityOAuthCredentials) {
         ? { used: (1 - Math.max(0, Math.min(1, row.bucket.remainingFraction!))) * 100 }
         : { display: "Unknown" }),
       resetsAt: row.bucket.resetTime || undefined,
-      span: row.bucket.window === "5h" ? 18000 : row.bucket.window === "weekly" ? 604800 : undefined,
+      span:
+        row.bucket.window === "5h" ? 18000 : row.bucket.window === "weekly" ? 604800 : undefined,
     });
   }
+  const metadata = catalogMetadata(q);
   for (const [wire, models] of backing) {
     const m = q.models.find((row) => row.modelId === wire);
+    const meta = metadata.get(wire);
+    const entry = models.length === 1 ? catalog.get(models[0]) : undefined;
+    const rawName = meta?.displayName || m?.displayName || "";
     const name =
-      models.length === 1 &&
-      modelFamilies.has(models[0]) &&
-      catalog.get(models[0])?.wires.length === 1
-        ? codexModelBaseName(m?.displayName ?? "") || models[0]
-        : m?.displayName || wire;
+      models.length === 1 && entry && entry.variants.length > 0 && entry.wires.length === 1
+        ? codexModelBaseName(rawName) || models[0]
+        : rawName || wire;
     const matched = pools.get(wire);
     if (!matched?.length) continue;
     const known =
@@ -645,12 +819,13 @@ function usageView(c: AntigravityOAuthCredentials) {
 }
 function modelView(c: AntigravityOAuthCredentials) {
   if (!c.quota) return {};
-  const metadata = new Map(c.quota.models.map((model) => [model.modelId, model]));
+  const metadata = catalogMetadata(c.quota);
   return Object.fromEntries(
-    [...magpieCatalog(c.quota)].map(([id, { wires, variants }]) => {
+    [...magpieCatalog(c.quota)].map(([id, entry]) => {
+      const { wires, variants } = entry;
       const observed = wires.map((wire) => metadata.get(wire));
-      const images = observed.every((model) => model?.supportsImages === true);
-      const displayName = observed.find((model) => model?.displayName)?.displayName ?? "";
+      const images =
+        observed.length > 0 && observed.every((model) => model?.supportsImages === true);
       const limit = (key: "maxTokens" | "maxOutputTokens") => {
         const limits = observed
           .map((model) => model?.[key] ?? 0)
@@ -661,7 +836,7 @@ function modelView(c: AntigravityOAuthCredentials) {
         id,
         {
           id,
-          name: (variants.length ? codexModelBaseName(displayName) : displayName) || id,
+          name: resolveDisplayName(id, entry, observed),
           providerID: ID,
           api: { id, url: "https://antigravity.invalid/v1beta", npm: "@ai-sdk/google" },
           status: "active",
@@ -734,22 +909,38 @@ async function nativeFetch(
     bound = c;
     lease = consumerLease(c);
     const health = consumerHealth(lease);
-    const model = modelFamilies.get(id.toLowerCase());
-    const variants =
-      c.quota && model ? availableVariants(model, new Set(accountModelIds(c.quota))) : [];
+    const staticModel = modelFamilies.get(id.toLowerCase());
+    let familyId = staticModel?.id;
+    let defaultLevel = staticModel?.defaultLevel;
+    let variants: Variant[] =
+      c.quota && staticModel
+        ? availableVariants(staticModel, new Set(accountModelIds(c.quota)))
+        : [];
+    if (!staticModel && c.quota) {
+      const dynamicCatalog = buildMagpieCatalog(c.quota, true);
+      const matched = dynamicCatalog.has(id)
+        ? ([id, dynamicCatalog.get(id)!] as const)
+        : [...dynamicCatalog.entries()].find(([key]) => key.toLowerCase() === id.toLowerCase());
+      if (matched && matched[1].variants.length > 0) {
+        familyId = matched[0];
+        defaultLevel = matched[1].defaultLevel;
+        variants = matched[1].variants;
+      }
+    }
+    const isFamily = Boolean(staticModel || familyId);
     const headers = new Headers(
       init?.headers ?? (url instanceof Request ? url.headers : undefined),
     );
-    const effort = model
+    const effort = isFamily
       ? headers.get("x-magpie-effort")?.trim().toLowerCase() || nativeThinkingLevel(raw)
       : "";
     const variant =
-      variants.find((tier) => tier.level === (effort || model?.defaultLevel)) ??
+      variants.find((tier) => tier.level === (effort || defaultLevel)) ??
       (effort ? undefined : variants[0]);
     const wire = variant?.wire ?? fixedWires.get(id.toLowerCase()) ?? id;
     const blocked = accountBlockResponse(health, lease, c, wire);
     if (blocked) return blocked;
-    if (!c.quota || (model ? !variants.length : !accountSupportsModel(c.quota, id)))
+    if (!c.quota || (isFamily ? !variants.length : !accountSupportsModel(c.quota, id)))
       return Response.json(
         { error: { message: "Model is not in this account's synchronized catalog" } },
         { status: 404 },
@@ -769,7 +960,7 @@ async function nativeFetch(
     const held = cooldownResponse(health, lease, c, id, wire);
     if (held) return held;
     const request = structuredClone(raw) as unknown as GeminiRequestBody;
-    const requestModel = model && variant ? tierId(model.id, variant) : id;
+    const requestModel = familyId && variant ? tierId(familyId, variant) : id;
     const names = normalizeNativeGeminiRequest(request, requestModel, wire, Boolean(variant));
     if (wire !== id && match[2] !== "countTokens") responseHeaders.set("x-magpie-sent-model", wire);
     selected = wire;
