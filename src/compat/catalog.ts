@@ -572,7 +572,7 @@ export function resolveCodexModel(model: string, effort?: string): Variant | und
 export function codexModelBaseName(displayName: string): string {
   return displayName
     .replace(
-      /\s*(?:\((?:extra[- ]?)?(?:low|medium|high|xhigh|minimal|thinking)\)|\s+(?:extra[- ]?)?(?:low|medium|high|xhigh|minimal))\s*$/i,
+      /\s*(?:\((?:(?:extra[- ]?)?(?:low|medium|high|minimal|thinking)|x[- ]?high)\)|\s+(?:(?:extra[- ]?)?(?:low|medium|high|minimal)|x[- ]?high))\s*$/i,
       "",
     )
     .trim();

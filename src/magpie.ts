@@ -147,15 +147,20 @@ function buildMagpieCatalog(
   const ids = new Set(rawIds);
   const meta = catalogMetadata(quota);
   const models = new Map<string, MagpieCatalogEntry>();
+  const modelsLower = new Set<string>();
+  const addModel = (key: string, entry: MagpieCatalogEntry) => {
+    models.set(key, entry);
+    modelsLower.add(key.toLowerCase());
+  };
   const claimed = new Set<string>();
 
   for (const id of rawIds) {
     const model = tierFamilies.get(id);
     if (model) {
       claimed.add(id);
-      if (models.has(model.id)) continue;
+      if (modelsLower.has(model.id.toLowerCase())) continue;
       const variants = availableVariants(model, ids);
-      models.set(model.id, {
+      addModel(model.id, {
         variants,
         wires: [...new Set(variants.map((variant) => variant.wire))],
         defaultLevel: model.defaultLevel,
@@ -164,7 +169,7 @@ function buildMagpieCatalog(
       claimed.add(id);
     } else if (fixedWires.has(id.toLowerCase())) {
       claimed.add(id);
-      models.set(id, {
+      addModel(id, {
         variants: [],
         wires: [fixedWires.get(id.toLowerCase()) ?? id],
       });
@@ -176,7 +181,8 @@ function buildMagpieCatalog(
 
   for (const [baseId, groupMeta] of Object.entries(quota.groupedModels ?? {})) {
     const lowerBase = baseId.toLowerCase();
-    if (models.has(baseId) || modelFamilies.has(lowerBase)) continue;
+    if (modelsLower.has(lowerBase) || modelFamilies.has(lowerBase) || fixedWires.has(lowerBase))
+      continue;
     const foundVariants = new Map<string, Variant>();
     const allowedLevels = groupMeta.thinkingLevels?.length
       ? new Set(groupMeta.thinkingLevels)
@@ -199,7 +205,7 @@ function buildMagpieCatalog(
         (a, b) => tierRank(a.level) - tierRank(b.level),
       );
       for (const v of variants) claimed.add(v.wire);
-      models.set(baseId, {
+      addModel(baseId, {
         variants,
         wires: [...new Set(variants.map((v) => v.wire))],
         defaultLevel: defaultTierLevel(variants),
@@ -214,7 +220,7 @@ function buildMagpieCatalog(
     const parsed = parseThinkingTierSuffix(id);
     if (!parsed) continue;
     const key = parsed.base.toLowerCase();
-    if (modelFamilies.has(key)) continue;
+    if (modelFamilies.has(key) || modelsLower.has(key)) continue;
     let group = suffixGroups.get(key);
     if (!group) {
       group = { baseId: parsed.base, variants: new Map() };
@@ -225,13 +231,13 @@ function buildMagpieCatalog(
     }
   }
   for (const group of suffixGroups.values()) {
-    if (group.variants.size < 2 || models.has(group.baseId)) continue;
+    if (group.variants.size < 2 || modelsLower.has(group.baseId.toLowerCase())) continue;
     const variants = [...group.variants.values()].sort(
       (a, b) => tierRank(a.level) - tierRank(b.level),
     );
     if (variants.every((v) => meta.get(v.wire)?.supportsThinking === false)) continue;
     for (const v of variants) claimed.add(v.wire);
-    models.set(group.baseId, {
+    addModel(group.baseId, {
       variants,
       wires: [...new Set(variants.map((v) => v.wire))],
       defaultLevel: defaultTierLevel(variants),
@@ -239,8 +245,8 @@ function buildMagpieCatalog(
   }
 
   for (const id of remaining) {
-    if (claimed.has(id)) continue;
-    models.set(id, { variants: [], wires: [id] });
+    if (claimed.has(id) || modelsLower.has(id.toLowerCase())) continue;
+    addModel(id, { variants: [], wires: [id] });
   }
 
   return models;

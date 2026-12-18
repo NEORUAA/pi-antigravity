@@ -447,3 +447,49 @@ assert.ok(
     globalThis.fetch = savedFetch;
   }
 }
+
+// 7. Regression: unsuffixed base ID alongside tier siblings must NOT overwrite collapsed family;
+// groupedModels colliding with CODEX_CATALOG must keep CODEX_CATALOG priority without duplicates;
+// codexModelBaseName strips (Extra High), (XHigh), (X-High); whitespace-only displayName trimmed.
+{
+  const q = normalizeQuotaModels(
+    {
+      models: {
+        "gemini-3.8-flash-tiered": {
+          displayName: "Gemini 3.8 Flash",
+          supportsThinking: true,
+          quotaInfo: { remainingFraction: 0.9 },
+        },
+        "gemini-helium": { displayName: "   " },
+        "gemini-helium-low": { displayName: "Gemini Helium (X-High)", supportsThinking: true },
+        "gemini-helium-high": { displayName: "   ", supportsThinking: true },
+        "gemini-krypton": { displayName: "Gemini Krypton Base" },
+        "gemini-krypton-low": { displayName: "Gemini Krypton (Extra High)", supportsThinking: true },
+        "gemini-krypton-high": { displayName: "", supportsThinking: true },
+      },
+      groupedModels: {
+        "gemini-3.8-flash": {
+          displayName: "Override Attempt",
+          supportedThinkingLevels: ["low"],
+        },
+        "gemini-krypton": {
+          displayName: "Gemini Krypton (XHigh)",
+          supportedThinkingLevels: ["low", "high"],
+        },
+      },
+    },
+    now,
+  );
+  assert.equal(q.catalogModels?.["gemini-helium"]?.displayName, undefined);
+  const views = _internal.modelView(cred(q)) as Record<string, any>;
+  // CODEX_CATALOG wins over groupedModels without duplicates
+  assert.deepEqual(Object.keys(views["gemini-3.8-flash"].variants), ["low", "medium", "high"]);
+  assert.equal(views["gemini-3.8-flash"].name, "Gemini 3.8 Flash");
+  // Unsuffixed base ID does NOT overwrite suffix-collapsed family
+  assert.equal(views["gemini-helium"].name, "Gemini Helium");
+  assert.deepEqual(Object.keys(views["gemini-helium"].variants), ["low", "high"]);
+  // Unsuffixed base ID does NOT overwrite groupedModels family
+  assert.equal(views["gemini-krypton"].name, "Gemini Krypton");
+  assert.deepEqual(Object.keys(views["gemini-krypton"].variants), ["low", "high"]);
+  console.log("PASS regression: unsuffixed base ID collision, CODEX_CATALOG priority, X-High stripping, and trimmed displayName");
+}

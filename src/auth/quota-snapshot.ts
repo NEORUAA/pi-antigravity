@@ -225,7 +225,7 @@ export function normalizeQuotaModels(payload: Record<string, unknown>, now: numb
         snapshot.catalogModelIds.push(trimmed);
         if (value.isInternal === true) snapshot.internalModelIds.push(trimmed);
         if (value.disabled === true) disabledModelIds.push(trimmed);
-        const displayName = text(value.displayName);
+        const displayName = text(value.displayName).trim();
         const tagTitle = text(value.tagTitle).trim();
         catalogModels[trimmed] = {
           modelId: trimmed,
